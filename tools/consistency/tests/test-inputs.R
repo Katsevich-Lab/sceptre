@@ -56,6 +56,9 @@ test_that("every group of cases has a test file", {
     groups <- unique(vapply(consistency_cases(), `[[`, "", "group"))
     expect_setequal(
         paste0("test-", gsub("_", "-", groups), ".R"),
-        setdiff(list.files(test_path(), "^test-.*[.]R$"), "test-inputs.R")
+        setdiff(
+            list.files(test_path(), "^test-.*[.]R$"),
+            c("test-inputs.R", "test-reference.R")
+        )
     )
 })

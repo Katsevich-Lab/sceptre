@@ -42,6 +42,9 @@ as text, and single threads keep results reproducible.
 - `tests/test-inputs.R`: the inputs, the list of cases and their test files,
   and serial against parallel.
 - `tests/inputs/saved-objects/`: a saved 0.99.0 object, a file-format input.
+- `export.R` and `reference/`: the cases as gzipped JSON, readable without R
+  (see [`reference/README.md`](reference/README.md)).
+  `tests/test-reference.R` checks that they agree with the snapshots.
 
 ## Cases
 
@@ -162,6 +165,10 @@ the new snapshots:
 testthat::snapshot_review(path = "tools/consistency/tests")
 testthat::snapshot_accept(path = "tools/consistency/tests")
 ```
+
+Then regenerate the JSON reference files (`Rscript tools/consistency/export.R`,
+see [`reference/README.md`](reference/README.md)); `test-reference.R` fails
+until they agree with the snapshots.
 
 Update the snapshots in these situations only, and explain each change in the
 pull request:
