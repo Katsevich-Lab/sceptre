@@ -61,6 +61,15 @@ jobs:
       - name: Install sceptre
         run: R CMD INSTALL --no-docs .
 
+      # The JSON reference files live in sceptre-hub (reference-results/),
+      # shared with pysceptre; test-reference.R checks them against the snapshots.
+      - name: Fetch the shared reference results
+        run: |
+          git clone --depth 1 --branch "$SCEPTRE_HUB_REF" https://github.com/Katsevich-Lab/sceptre-hub "$RUNNER_TEMP/sceptre-hub"
+          echo "SCEPTRE_REFERENCE_DIR=$RUNNER_TEMP/sceptre-hub/reference-results" >> "$GITHUB_ENV"
+        env:
+          SCEPTRE_HUB_REF: main
+
       - name: Run the frozen behavior suite
         run: |
           Rscript -e 'testthat::test_dir("tools/consistency/tests", package = "sceptre", load_package = "installed", stop_on_failure = TRUE)'

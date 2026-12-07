@@ -1,8 +1,13 @@
-# The JSON reference files in ../reference (written by ../export.R) must agree
-# with the snapshots, so that updated snapshots without a new export fail here.
-# Both are committed files: nothing is run.
+# The JSON reference files (written by ../export.R into sceptre-hub's
+# reference-results folder) must agree with the snapshots, so that updated
+# snapshots without a new export fail here. Nothing is run. CI fetches
+# sceptre-hub and sets SCEPTRE_REFERENCE_DIR; locally, without it and without a
+# sceptre-hub checkout beside this repository, the check is skipped.
 source(test_path("..", "export.R"), local = TRUE)
-reference_dir <- test_path("..", "reference")
+reference_dir <- reference_dir(test_path(".."))
+if (!nzchar(Sys.getenv("SCEPTRE_REFERENCE_DIR")) && !dir.exists(reference_dir)) {
+    skip("no sceptre-hub reference-results folder; set SCEPTRE_REFERENCE_DIR")
+}
 manifest <- reference_read_json(file.path(reference_dir, "manifest.json"))
 
 test_that("every case but api has a reference file", {

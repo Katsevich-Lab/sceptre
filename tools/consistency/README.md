@@ -42,9 +42,11 @@ as text, and single threads keep results reproducible.
 - `tests/test-inputs.R`: the inputs, the list of cases and their test files,
   and serial against parallel.
 - `tests/inputs/saved-objects/`: a saved 0.99.0 object, a file-format input.
-- `export.R` and `reference/`: the cases as gzipped JSON, readable without R
-  (see [`reference/README.md`](reference/README.md)).
-  `tests/test-reference.R` checks that they agree with the snapshots.
+- `export.R`: writes the cases as gzipped JSON, readable without R, into the
+  [`reference-results/`](https://github.com/Katsevich-Lab/sceptre-hub/tree/main/reference-results) folder of sceptre-hub, where pysceptre reads
+  the same cases. `tests/test-reference.R` checks that they agree with the
+  snapshots (CI fetches sceptre-hub; locally, set `SCEPTRE_REFERENCE_DIR` or
+  check out sceptre-hub beside this repository).
 
 ## Cases
 
@@ -167,8 +169,8 @@ testthat::snapshot_accept(path = "tools/consistency/tests")
 ```
 
 Then regenerate the JSON reference files (`Rscript tools/consistency/export.R`,
-see [`reference/README.md`](reference/README.md)); `test-reference.R` fails
-until they agree with the snapshots.
+see [their README](https://github.com/Katsevich-Lab/sceptre-hub/tree/main/reference-results/README.md)) and commit them to sceptre-hub;
+`test-reference.R` fails until they agree with the snapshots.
 
 Update the snapshots in these situations only, and explain each change in the
 pull request:

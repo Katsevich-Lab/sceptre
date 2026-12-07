@@ -3,8 +3,12 @@
 # For every case except `api`, runs the case through the harness, records the
 # exported sceptre functions it calls (with every argument value, in order),
 # and writes the inputs, the calls and the observation to
-# reference/<group>/<case>.json.gz, plus reference/manifest.json. The format
-# is described in reference/README.md. Each file is then read back and
+# <reference dir>/<group>/<case>.json.gz, plus <reference dir>/manifest.json.
+# The reference dir is the `reference-results/` folder of sceptre-hub
+# (https://github.com/Katsevich-Lab/sceptre-hub), where pysceptre reads the
+# same cases: SCEPTRE_REFERENCE_DIR, or by default a sceptre-hub checkout
+# beside this repository (../sceptre-hub/reference-results). The format is
+# described in that folder's README.md. Each file is then read back and
 # compared with the in-memory observation (exactly) and with the committed
 # snapshots (at the suite's tolerance).
 #
@@ -34,6 +38,14 @@ reference_rng_sources <- c(
 # ---------------------------------------------------------------------------
 
 reference_scalar <- function(x) jsonlite::unbox(x)
+
+# The folder of the JSON reference files: SCEPTRE_REFERENCE_DIR, or the
+# reference-results folder of a sceptre-hub checkout beside this repository.
+reference_dir <- function(consistency_dir = file.path("tools", "consistency")) {
+    dir <- Sys.getenv("SCEPTRE_REFERENCE_DIR")
+    if (nzchar(dir)) return(dir)
+    file.path(consistency_dir, "..", "..", "..", "sceptre-hub", "reference-results")
+}
 
 reference_is_table <- function(x) {
     is.list(x) &&
@@ -881,7 +893,11 @@ reference_export <- function(
 ) {
     input_dir <- file.path(consistency_dir, "tests", "inputs")
     snaps_dir <- file.path(consistency_dir, "tests", "_snaps")
-    out_dir <- file.path(consistency_dir, "reference")
+    out_dir <- reference_dir(consistency_dir)
+    if (!dir.exists(out_dir)) {
+        stop("No reference folder at ", out_dir, ": check out sceptre-hub beside ",
+            "this repository or set SCEPTRE_REFERENCE_DIR.", call. = FALSE)
+    }
     tolerance <- as.numeric(Sys.getenv("SCEPTRE_FROZEN_TOLERANCE", "1e-8"))
     cases <- consistency_cases()
     names_to_export <- setdiff(names(cases), "api")
