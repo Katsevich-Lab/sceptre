@@ -43,7 +43,7 @@ jobs:
       R_DATATABLE_NUM_THREADS: 1
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: r-lib/actions/setup-r@v2
         with:
@@ -84,7 +84,7 @@ jobs:
       # the pinned commit.
       - name: Upload the recorded results
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: frozen-behavior-recorded-${{ matrix.config.os }}
           path: ${{ env.SCEPTRE_REFERENCE_OUT }}
