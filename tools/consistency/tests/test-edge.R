@@ -1,1 +1,1 @@
-snapshot_cases("edge")
+check_cases("edge")

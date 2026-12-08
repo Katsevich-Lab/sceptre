@@ -1,23 +1,27 @@
 # Frozen behavior suite
 
-These tests record what sceptre outputs on small inputs, as testthat snapshots,
-and check that a change reproduces them. They are meant for changes that should
-not alter results, such as the restructuring of the R internals and the move to
-`SingleCellExperiment`.
+These tests run sceptre on small inputs and check that it reproduces the
+reference results: what sceptre 0.99.1 outputs, recorded as JSON in the
+[`reference-results/`](https://github.com/Katsevich-Lab/sceptre-hub/tree/main/reference-results) folder of sceptre-hub. That folder is the one copy
+of the results; pysceptre is checked against the same files. The tests are
+meant for changes that should not alter results, such as the restructuring of
+the R internals and the move to `SingleCellExperiment`.
 
-The snapshots in `tests/_snaps/` record `main` after the 0.99.1 bug fixes
-(#242–#245), on macOS arm64 with R 4.6.0.
+The results record `main` after the 0.99.1 bug fixes (#242–#245), on macOS
+arm64 with R 4.6.0. This checkout reproduces the sceptre-hub commit named in
+`sceptre-hub-commit`.
 
 This is a developer lane. It is not run by `R CMD check`, and `tools/` is
-excluded from the built package (`.Rbuildignore`), so the snapshots neither
-count toward the package size nor break the Bioconductor build with a
-platform's last-digit differences. It runs in CI on pull requests
+excluded from the built package (`.Rbuildignore`), so it neither counts toward
+the package size nor breaks the Bioconductor build with a platform's
+last-digit differences. It runs in CI on pull requests
 ([`frozen-behavior.yaml`](../../.github/workflows/frozen-behavior.yaml)).
 
 ## Running
 
-Install the version to check, then run the tests against it with the settings
-CI uses:
+Install the version to check and check out sceptre-hub beside this repository
+(or name its `reference-results/` folder in `SCEPTRE_REFERENCE_DIR`), at the
+commit in `sceptre-hub-commit`. Then run the tests with the settings CI uses:
 
 ```sh
 R CMD INSTALL .
@@ -28,25 +32,24 @@ Rscript -e 'testthat::test_dir("tools/consistency/tests", package = "sceptre", l
 ```
 
 The tests use whichever sceptre is installed first on the library path, so
-install the version you mean to check. testthat skips snapshot tests unless
-`NOT_CRAN=true`. `LANGUAGE=en` matters because errors and warnings are recorded
-as text, and single threads keep results reproducible.
+install the version you mean to check. They say so when the sceptre-hub
+checkout is not at the pinned commit. `LANGUAGE=en` matters because errors and
+warnings are recorded as text, and single threads keep results reproducible.
 
 ## Layout
 
 - `harness.R`: the inputs, the cases and how each case is observed.
-- `tests/helper-frozen.R`: runs a group of cases and snapshots each one.
-- `tests/test-<group>.R`: one file per group of cases, snapshotted in
-  `tests/_snaps/<group>/<case>.R` (public outputs) and
-  `<case>-internal.R` (internal state).
+- `export.R`: records a case: runs it with the exported functions
+  instrumented, so the file holds every call with its arguments and the state
+  of the analysis object after it, and writes the reference files.
+- `tests/helper-frozen.R`: records each case of a group afresh and compares it
+  with its reference file.
+- `tests/test-<group>.R`: one file per group of cases.
 - `tests/test-inputs.R`: the inputs, the list of cases and their test files,
   and serial against parallel.
 - `tests/inputs/saved-objects/`: a saved 0.99.0 object, a file-format input.
-- `export.R`: writes the cases as gzipped JSON, readable without R, into the
-  [`reference-results/`](https://github.com/Katsevich-Lab/sceptre-hub/tree/main/reference-results) folder of sceptre-hub, where pysceptre reads
-  the same cases. `tests/test-reference.R` checks that they agree with the
-  snapshots (CI fetches sceptre-hub; locally, set `SCEPTRE_REFERENCE_DIR` or
-  check out sceptre-hub beside this repository).
+- `sceptre-hub-commit`: the sceptre-hub commit whose reference files this
+  checkout reproduces.
 
 ## Cases
 
@@ -88,14 +91,15 @@ Poisson. With Poisson counts the dispersion estimate sits near its cap of 1000
 and moves with floating-point round-off, which changed p-values between
 platforms. The covariate `z` is rounded to 6 digits, so the inputs are
 bit-identical on every platform. The example-data cases use the data sets
-shipped in `data/` and `inst/extdata/`. `test-inputs.R` snapshots the synthetic
-inputs, the digests of the shipped ones and of the saved 0.99.0 object, and the
-list of cases. A changed input is then reported as such rather than as changed
-behavior, and a dropped case cannot silently stop being checked.
+shipped in `data/` and `inst/extdata/`. The manifest of the reference files
+records the digests of the synthetic inputs, the shipped ones and the saved
+0.99.0 object, and the list of cases; `test-inputs.R` checks both. A changed
+input is then reported as such rather than as changed behavior, and a dropped
+case cannot silently stop being checked.
 
 ### Public outputs and internal state
 
-Each case has two snapshots:
+Each case has two checks:
 
 - **Public outputs**: what a user can see. This covers the exported getters,
   `get_result()`, the printed summary and the files of
@@ -106,25 +110,25 @@ Each case has two snapshots:
   and index lists, the requested pairs with their pairwise QC, and the slot
   list.
 
-A change that should keep results must reproduce the public snapshots. A
-restructuring that moves or redefines slots, such as the move to
-`SingleCellExperiment`, may set `SCEPTRE_FROZEN_WAIVE_INTERNAL=true`. The cases
-then read no internal slots at all, so removed or renamed slots do not break
-the public snapshots, and the internal snapshots are skipped; the pull request
-must say so. The cache cases are the exception: they clear the fit cache
-(`response_precomputations`) as part of what they test, so a change to the
-cache adapts them. Adapting
-`consistency_observe()` to the new object and updating the snapshots restores
-the internal checks.
+The public check covers the calls too: each call's arguments, result, warnings
+and error, and the public tables of the analysis object after it. A change that
+should keep results must pass it. A restructuring that moves or redefines
+slots, such as the move to `SingleCellExperiment`, may set
+`SCEPTRE_FROZEN_WAIVE_INTERNAL=true`. The cases then read no internal slots at
+all, so removed or renamed slots do not break the public check, and the
+internal checks are skipped; the pull request must say so. The cache cases are
+the exception: they clear the fit cache (`response_precomputations`) as part
+of what they test, so a change to the cache adapts them. Adapting
+`consistency_observe()` to the new object and recording the cases again
+restores the internal checks.
 
 ## Comparison
 
-Each snapshot is the observation written as R code with 17 significant digits,
-so it reads back to within one unit in the last place and shows in a diff
-which values changed. testthat
-stores the snapshots, reports new and changed ones, and fails them in CI;
-`consistency_differences()` in `harness.R` decides whether an observation
-matches its snapshot:
+The reference files write doubles with 17 significant digits, so they read
+back to the same bits, and they are plain JSON, so a diff shows which values
+changed. `reference_differences()` in `export.R` decides whether a case
+recorded afresh matches its file, with the rule of
+`consistency_differences()` in `harness.R`:
 
 - **Doubles** are compared elementwise and relatively:
   |actual − expected| ≤ tolerance · |expected|. This holds at every magnitude,
@@ -138,7 +142,9 @@ matches its snapshot:
   messages, warnings, and the random number generator state after each case.
 
 A failure lists the differing paths, for example
-`observation$value$tables$discovery_result$columns$p_value`.
+`case$observation$value$tables$discovery_result$columns$p_value`. The fields
+that say which sceptre wrote a file (`sceptre_version`, `sceptre_commit`) are
+not compared.
 
 **Platforms.** The tolerance is `SCEPTRE_FROZEN_TOLERANCE`, 1e-8 by default.
 CI runs macOS with R 4.6.0, the recording platform, at 1e-8, and it must pass.
@@ -151,34 +157,34 @@ statistics take few distinct values, and some equal the observed statistic.
 Whether a tie counts as "at least as extreme" then depends on the last bit of
 floating-point arithmetic, so the empirical p-values of `r3` and `r5` differ
 by platform (0.996 on macOS, 0.94 to 0.984 on Linux). This is sceptre's
-behavior, not the suite's, so that case's public snapshot is skipped on Linux
-(`platform_differences` in `tests/helper-frozen.R`); its internal snapshot is
-still checked.
+behavior, not the suite's, so that case's public check is skipped on Linux
+(`platform_differences` in `tests/helper-frozen.R`); its internal check still
+runs.
 
 CI installs `R.utils`, which `data.table::fread()` needs to read the gzipped
 Cell Ranger example files.
 
-## Updating the snapshots
+## Accepting a change of results
 
-When a change is meant to alter results, run the suite, then review and accept
-the new snapshots:
+When a change is meant to alter results, record the cases on the recording
+platform (macOS arm64, R 4.6.0), since other platforms can differ in the last
+digits:
 
-```r
-testthat::snapshot_review(path = "tools/consistency/tests")
-testthat::snapshot_accept(path = "tools/consistency/tests")
+```sh
+Rscript tools/consistency/export.R
 ```
 
-Then regenerate the JSON reference files (`Rscript tools/consistency/export.R`,
-see [their README](https://github.com/Katsevich-Lab/sceptre-hub/tree/main/reference-results/README.md)) and commit them to sceptre-hub;
-`test-reference.R` fails until they agree with the snapshots.
+It writes into the sceptre-hub checkout (see [the reference files' README](https://github.com/Katsevich-Lab/sceptre-hub/tree/main/reference-results/README.md)).
+Commit the changed files to sceptre-hub with the reason, then put that commit
+in `sceptre-hub-commit` in the pull request that makes the change. When a case
+differs in CI, the run uploads every case as it recorded it, in the same
+layout.
 
-Update the snapshots in these situations only, and explain each change in the
-pull request:
+Accept a change in these situations only, and explain each one in the pull
+request:
 
 - **A change is meant to alter results**, such as a bug fix.
 - **The harness changed**, for example a new case or a new observed output.
 - **The reference moves on**, for example to a new release.
 
-Never update them to make an unexplained difference go away. Update on the
-recording platform (macOS arm64, R 4.6.0), since other platforms can differ in
-the last digits.
+Never accept one to make an unexplained difference go away.

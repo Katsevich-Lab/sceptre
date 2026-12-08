@@ -1,1 +1,1 @@
-snapshot_cases("import")
+check_cases("import")

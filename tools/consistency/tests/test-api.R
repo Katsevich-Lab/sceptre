@@ -1,1 +1,1 @@
-snapshot_cases("api")
+check_cases("api")

@@ -1,1 +1,1 @@
-snapshot_cases("saved_object")
+check_cases("saved_object")

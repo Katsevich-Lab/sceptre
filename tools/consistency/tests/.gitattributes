@@ -1,2 +1,2 @@
-# Keep inputs and snapshots byte-identical on every platform.
+# Keep the inputs byte-identical on every platform.
 * -text

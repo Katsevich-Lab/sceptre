@@ -1,36 +1,25 @@
-# The inputs and the list of cases are part of what the snapshots record: a
-# changed input would otherwise look like changed behavior, and a dropped case
-# would silently stop being checked.
-test_that("inputs and cases are unchanged", {
-    extdata <- c(
-        "highmoi_example/gem_group_1/barcodes.tsv.gz",
-        "highmoi_example/gem_group_1/features.tsv.gz",
-        "highmoi_example/gem_group_1/matrix.mtx.gz",
-        "highmoi_example/gem_group_2/barcodes.tsv.gz",
-        "highmoi_example/gem_group_2/features.tsv.gz",
-        "highmoi_example/gem_group_2/matrix.mtx.gz",
-        "parse_example/all_genes.csv",
-        "parse_example/all_grnas.csv",
-        "parse_example/gene_mat.mtx",
-        "parse_example/grna_mat.mtx"
-    )
-    saved_object <- file.path(
-        input_dir,
-        "saved-objects",
-        consistency_saved_object_file
-    )
-    expect_frozen(
-        list(
-            cases = vapply(consistency_cases(), `[[`, "", "group"),
-            synthetic = consistency_synthetic_inputs(),
-            example_data = lapply(consistency_example_data(), consistency_md5),
-            extdata = stats::setNames(
-                unname(tools::md5sum(vapply(extdata, consistency_extdata, ""))),
-                extdata
+# The inputs and the list of cases are part of what the reference files
+# record: a changed input would otherwise look like changed behavior, and a
+# dropped case would silently stop being checked.
+test_that("inputs are unchanged", {
+    expect_equal(
+        reference_differences(
+            jsonlite::fromJSON(
+                jsonlite::toJSON(reference_input_digests(input_dir), auto_unbox = FALSE),
+                simplifyVector = FALSE
             ),
-            saved_object = unname(tools::md5sum(saved_object))
+            manifest$inputs,
+            0,
+            "inputs"
         ),
-        "inputs"
+        character()
+    )
+})
+
+test_that("every case has a reference file, and every reference file a case", {
+    expect_setequal(
+        vapply(manifest$cases, function(entry) entry$case, ""),
+        names(consistency_cases())
     )
 })
 
@@ -56,9 +45,6 @@ test_that("every group of cases has a test file", {
     groups <- unique(vapply(consistency_cases(), `[[`, "", "group"))
     expect_setequal(
         paste0("test-", gsub("_", "-", groups), ".R"),
-        setdiff(
-            list.files(test_path(), "^test-.*[.]R$"),
-            c("test-inputs.R", "test-reference.R")
-        )
+        setdiff(list.files(test_path(), "^test-.*[.]R$"), "test-inputs.R")
     )
 })

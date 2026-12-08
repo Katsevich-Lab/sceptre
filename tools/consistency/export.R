@@ -1,24 +1,24 @@
-# Frozen behavior suite: export the cases as JSON reference files.
+# Frozen behavior suite: record the cases as JSON reference files.
 #
-# For every case except `api`, runs the case through the harness, records the
-# exported sceptre functions it calls (with every argument value, in order),
-# and writes the inputs, the calls and the observation to
-# <reference dir>/<group>/<case>.json.gz, plus <reference dir>/manifest.json.
-# The reference dir is the `reference-results/` folder of sceptre-hub
-# (https://github.com/Katsevich-Lab/sceptre-hub), where pysceptre reads the
-# same cases: SCEPTRE_REFERENCE_DIR, or by default a sceptre-hub checkout
-# beside this repository (../sceptre-hub/reference-results). The format is
-# described in that folder's README.md. Each file is then read back and
-# compared with the in-memory observation (exactly) and with the committed
-# snapshots (at the suite's tolerance).
+# For every case, runs the case through the harness, records the exported
+# sceptre functions it calls (with every argument value, in order, and the
+# state of the analysis object each call returns), and writes the inputs, the
+# calls and the observation to <reference dir>/<group>/<case>.json, plus
+# <reference dir>/manifest.json. The reference dir is the `reference-results/`
+# folder of sceptre-hub (https://github.com/Katsevich-Lab/sceptre-hub), the one
+# copy of the reference results, which the tests here and pysceptre both read:
+# SCEPTRE_REFERENCE_DIR, or by default a sceptre-hub checkout beside this
+# repository (../sceptre-hub/reference-results). The format is described in
+# that folder's README.md. Each file is read back and compared with the
+# in-memory observation, exactly.
 #
 # Run from the repository root, against the installed sceptre:
 #   Rscript tools/consistency/export.R
 #
-# Sourcing this file defines the functions without running the export
-# (tests/test-reference.R uses them).
+# Sourcing this file defines the functions without running the export (the
+# tests use them to record each case afresh and compare it with its file).
 
-reference_format <- "sceptre-reference/1"
+reference_format <- "sceptre-reference/2"
 
 # Internal sceptre functions that draw random numbers, counted per call:
 # C++ generators with a fixed seed (std::mt19937 or boost::random::mt19937,
@@ -45,6 +45,13 @@ reference_dir <- function(consistency_dir = file.path("tools", "consistency")) {
     dir <- Sys.getenv("SCEPTRE_REFERENCE_DIR")
     if (nzchar(dir)) return(dir)
     file.path(consistency_dir, "..", "..", "..", "sceptre-hub", "reference-results")
+}
+
+# The sceptre-hub commit whose reference files this checkout of sceptre must
+# reproduce (sceptre-hub-commit next to this file). CI checks out that commit;
+# moving it is how a deliberate change of results is accepted.
+reference_hub_commit <- function(consistency_dir = file.path("tools", "consistency")) {
+    trimws(readLines(file.path(consistency_dir, "sceptre-hub-commit"), n = 1L))
 }
 
 reference_is_table <- function(x) {
@@ -218,13 +225,16 @@ reference_encode <- function(x) {
     stop("Cannot encode a value of class ", class(x)[[1L]])
 }
 
+# Plain JSON, one field per line and each vector on one line, so that a
+# changed value shows in a diff.
 reference_write_json <- function(x, path) {
     json <- jsonlite::toJSON(
         x,
         digits = I(17),
         na = "string",
         null = "null",
-        auto_unbox = FALSE
+        auto_unbox = FALSE,
+        pretty = TRUE
     )
     if (grepl("[.]gz$", path)) {
         con <- gzfile(path, "w", compression = 9L)
@@ -306,7 +316,7 @@ reference_decode_vector <- function(x) {
 reference_vector_types <- c("double", "integer", "logical", "character", "factor")
 
 # Inverse of reference_encode() for observations: tables come back in
-# consistency_plain() form, as in the snapshots.
+# consistency_plain() form, as the harness observes them.
 reference_decode <- function(x) {
     if (is.null(x)) {
         return(NULL)
@@ -362,6 +372,7 @@ reference_recorder_reset <- function(extdata_dir, saved_object = NULL) {
     r$objects <- list()
     r$object_address <- list()
     r$current <- NA_integer_
+    r$states <- list()
     r$extdata_dir <- extdata_dir
     r$saved_object <- saved_object
     r$unresolved_objects <- 0L
@@ -524,6 +535,43 @@ reference_match_arguments <- function(original, args) {
     out
 }
 
+# The call whose result a call received as its analysis object, unchanged, or
+# NA (the saved object, or an object the case changed by hand).
+reference_input_call <- function(encoded_args) {
+    for (a in encoded_args) {
+        if (
+            is.list(a) && identical(as.character(a$type), "sceptre_object") &&
+                !is.null(a$from_call) && is.null(a$modified)
+        ) {
+            return(as.integer(a$from_call))
+        }
+    }
+    NA_integer_
+}
+
+# A call's state_after: the parts of the state (each element of `tables`,
+# `internal` and `import`) that differ from the state after the call its input
+# object came from, the parts of `tables` and `internal` it no longer has
+# (`removed`), and that call's index (`changes_from`). With no such call, the
+# whole state, and changes_from null. `import` is recorded after imports only.
+reference_state_change <- function(state, from) {
+    base <- if (!is.na(from)) reference_recorder$states[[from]]
+    out <- list(changes_from = if (is.na(from)) NULL else reference_scalar(from))
+    removed <- character()
+    for (part in c("tables", "internal", "import")) {
+        now <- state[[part]]
+        before <- base[[part]]
+        changed <- now[!vapply(names(now), function(n) {
+            !is.null(before) && n %in% names(before) && identical(now[[n]], before[[n]])
+        }, TRUE)]
+        gone <- if (part != "import") setdiff(names(before), names(now))
+        if (length(gone)) removed <- c(removed, paste0(part, ".", gone))
+        if (length(changed)) out[[part]] <- reference_encode(changed)
+    }
+    out$removed <- removed
+    out
+}
+
 reference_wrap_exported <- function(name, original) {
     force(name)
     force(original)
@@ -580,6 +628,17 @@ reference_wrap_exported <- function(name, original) {
             }
         )
         r$calls[[k]]["result"] <- list(reference_encode_result(value, k))
+        # What the returned analysis object holds, so that each call can be
+        # checked on its own: given its input object (the state after the call
+        # it came from) and its arguments, the same state after it. The
+        # getters asked here are not part of the case's calls (depth > 0).
+        if (methods::is(value, "sceptre_object")) {
+            state <- consistency_state(value, imported = startsWith(name, "import_"))
+            r$states[k] <- list(state)
+            r$calls[[k]]["state_after"] <- list(reference_state_change(
+                state, reference_input_call(encoded)
+            ))
+        }
         value
     }
 }
@@ -716,61 +775,127 @@ reference_commit <- function() {
     head
 }
 
-reference_snapshot <- function(snaps_dir, group, file) {
-    path <- file.path(snaps_dir, gsub("_", "-", group), file)
-    if (!file.exists(path)) {
-        return(NULL)
+# Differences between two cases as read from their JSON files, as readable
+# paths. A double vector agrees when its NA, NaN and Inf positions match and
+# every other element is within `tolerance` of the expected one, relative to it
+# (an expected exact zero allows 1e-12, unless the tolerance is 0): the rule of
+# consistency_differences(). Everything else must be identical.
+reference_differences <- function(actual, expected, tolerance, path = "case") {
+    is_double <- function(x) is.list(x) && identical(x$type, "double")
+    if (is_double(expected) && is_double(actual)) {
+        others <- setdiff(union(names(actual), names(expected)), "values")
+        return(c(
+            character(),
+            unlist(lapply(others, function(n) {
+                reference_differences(
+                    actual[[n]], expected[[n]], tolerance, paste0(path, "$", n)
+                )
+            })),
+            reference_double_differences(
+                actual$values, expected$values, tolerance, paste0(path, "$values")
+            )
+        ))
     }
-    eval(parse(path, keep.source = FALSE), baseenv())
+    if (is.list(expected) && is.list(actual)) {
+        if (!identical(names(actual), names(expected))) {
+            return(paste0(path, ": names differ"))
+        }
+        if (length(actual) != length(expected)) {
+            return(paste0(path, ": length differs"))
+        }
+        keys <- if (is.null(names(expected))) {
+            paste0("[[", seq_along(expected), "]]")
+        } else {
+            paste0("$", names(expected))
+        }
+        return(as.character(unlist(lapply(seq_along(expected), function(k) {
+            reference_differences(
+                actual[[k]], expected[[k]], tolerance, paste0(path, keys[[k]])
+            )
+        }))))
+    }
+    if (identical(actual, expected)) character() else paste0(path, ": value differs")
 }
 
-# Differences between a reference file and the committed snapshots of its
-# case, as readable paths.
-reference_check_against_snapshots <- function(case, snaps_dir, tolerance) {
-    group <- case$group
-    name <- case$case
-    differences <- character()
-    public <- reference_snapshot(snaps_dir, group, paste0(name, ".R"))
-    if (is.null(public)) {
-        differences <- c(differences, paste0(name, ": no public snapshot"))
-    } else {
-        differences <- c(
-            differences,
-            consistency_differences(
-                reference_decode(case$observation),
-                public,
-                tolerance,
-                paste0(name, "$observation")
-            )
-        )
+reference_double_differences <- function(actual, expected, tolerance, path) {
+    if (length(actual) != length(expected)) {
+        return(paste0(path, ": length differs"))
     }
-    internal <- reference_snapshot(snaps_dir, group, paste0(name, "-internal.R"))
-    waived <- identical(Sys.getenv("SCEPTRE_FROZEN_WAIVE_INTERNAL"), "true")
-    if (!is.null(internal) && !waived) {
-        decoded <- reference_decode(case$internal)
-        if (is.null(decoded)) decoded <- list()
-        differences <- c(
-            differences,
-            consistency_differences(
-                decoded,
-                internal,
-                tolerance,
-                paste0(name, "$internal")
-            )
-        )
+    special <- function(v) {
+        vapply(v, function(e) if (is.character(e)) e else "finite", "")
     }
-    differences
+    if (!identical(special(actual), special(expected))) {
+        return(paste0(path, ": NA/NaN/Inf pattern differs"))
+    }
+    finite <- special(expected) == "finite"
+    a <- as.numeric(unlist(actual[finite]))
+    e <- as.numeric(unlist(expected[finite]))
+    gap <- abs(a - e)
+    allowed <- ifelse(e == 0 & tolerance > 0, 1e-12, tolerance * abs(e))
+    bad <- gap > allowed
+    if (any(bad)) {
+        worst <- which.max(gap / allowed)
+        return(sprintf(
+            "%s: %d value(s) differ (worst: actual %.17g, expected %.17g)",
+            path, sum(bad), a[worst], e[worst]
+        ))
+    }
+    character()
 }
 
-reference_export_case <- function(
-    name,
-    cases,
-    input_dir,
-    out_dir,
-    snaps_dir,
-    tolerance,
-    meta
-) {
+# Fields that say which sceptre wrote a file, not what it does.
+reference_provenance <- c("format", "sceptre_version", "sceptre_commit")
+
+# Differences between a case recorded afresh and its reference file, both as
+# read from JSON. `part` "public" compares everything but the internal state
+# (every element named `internal`); "internal" compares the internal state.
+reference_compare_case <- function(actual, expected, tolerance, part) {
+    actual <- actual[setdiff(names(actual), reference_provenance)]
+    expected <- expected[setdiff(names(expected), reference_provenance)]
+    if (identical(part, "public")) {
+        return(reference_differences(
+            consistency_public(actual), consistency_public(expected), tolerance
+        ))
+    }
+    reference_differences(
+        consistency_internal(actual), consistency_internal(expected), tolerance
+    )
+}
+
+# The inputs the cases read from the package and the test folder, by digest:
+# a changed input then shows as such, not as changed behavior.
+reference_extdata_files <- c(
+    "highmoi_example/gem_group_1/barcodes.tsv.gz",
+    "highmoi_example/gem_group_1/features.tsv.gz",
+    "highmoi_example/gem_group_1/matrix.mtx.gz",
+    "highmoi_example/gem_group_2/barcodes.tsv.gz",
+    "highmoi_example/gem_group_2/features.tsv.gz",
+    "highmoi_example/gem_group_2/matrix.mtx.gz",
+    "parse_example/all_genes.csv",
+    "parse_example/all_grnas.csv",
+    "parse_example/gene_mat.mtx",
+    "parse_example/grna_mat.mtx"
+)
+
+reference_input_digests <- function(input_dir) {
+    list(
+        synthetic = lapply(consistency_synthetic_inputs(), consistency_md5),
+        example_data = lapply(consistency_example_data(), consistency_md5),
+        extdata = as.list(stats::setNames(
+            unname(tools::md5sum(vapply(
+                reference_extdata_files, consistency_extdata, ""
+            ))),
+            reference_extdata_files
+        )),
+        saved_object = unname(tools::md5sum(file.path(
+            input_dir, "saved-objects", consistency_saved_object_file
+        )))
+    )
+}
+
+# Run one case with the exported functions instrumented and return the case,
+# ready to write, and its manifest entry.
+reference_record_case <- function(name, cases, input_dir, meta) {
     spec <- cases[[name]]
     saved_path <- file.path(input_dir, "saved-objects", consistency_saved_object_file)
     is_saved <- identical(name, "saved_object_0_99_0")
@@ -780,7 +905,9 @@ reference_export_case <- function(
             readRDS(saved_path)
         }
     )
-    restore <- reference_instrument()
+    # The api case reads the exported functions' formals, which the wrappers
+    # would hide; it calls none of them.
+    restore <- if (identical(name, "api")) function() NULL else reference_instrument()
     observation <- tryCatch(
         consistency_run_case(name, input_dir),
         finally = {
@@ -841,18 +968,32 @@ reference_export_case <- function(
         internal = reference_encode(internal),
         notes = notes
     )
-    dir.create(file.path(out_dir, spec$group), recursive = TRUE, showWarnings = FALSE)
-    file <- file.path(spec$group, paste0(name, ".json.gz"))
-    path <- file.path(out_dir, file)
-    reference_write_json(case, path)
+    file <- file.path(spec$group, paste0(name, ".json"))
+    entry <- list(
+        case = reference_scalar(name),
+        group = reference_scalar(spec$group),
+        description = reference_scalar(spec$description),
+        file = reference_scalar(file),
+        functions_called = unique(vapply(calls, function(c) c[["function"]], "")),
+        getters_called = sort(r$getters),
+        error = if (is.null(public$error)) NULL else reference_scalar(public$error),
+        rng = case$rng
+    )
+    list(case = case, entry = entry, public = public, internal = internal)
+}
 
-    # Read back: exact against this run, and at the suite's tolerance against
-    # the committed snapshots.
+# Write a recorded case under `out_dir` and read it back: it must give the
+# observation exactly. Returns the case as read back.
+reference_write_case <- function(recorded, out_dir) {
+    path <- file.path(out_dir, recorded$entry$file)
+    dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
+    reference_write_json(recorded$case, path)
     back <- reference_read_json(path)
+    name <- recorded$entry$case
     exact <- c(
         consistency_differences(
             reference_decode(back$observation),
-            public,
+            recorded$public,
             0,
             paste0(name, "$observation")
         ),
@@ -861,7 +1002,7 @@ reference_export_case <- function(
                 d <- reference_decode(back$internal)
                 if (is.null(d)) list() else d
             },
-            internal,
+            recorded$internal,
             0,
             paste0(name, "$internal")
         )
@@ -869,41 +1010,11 @@ reference_export_case <- function(
     if (length(exact)) {
         stop("Read-back differs from the observation:\n", paste(exact, collapse = "\n"))
     }
-    snap <- reference_check_against_snapshots(back, snaps_dir, tolerance)
-    if (length(snap)) {
-        stop("Export differs from the committed snapshots:\n", paste(snap, collapse = "\n"))
-    }
-
-    list(
-        case = reference_scalar(name),
-        group = reference_scalar(spec$group),
-        description = reference_scalar(spec$description),
-        file = reference_scalar(file),
-        bytes = reference_scalar(as.numeric(file.size(path))),
-        functions_called = unique(vapply(calls, function(c) c[["function"]], "")),
-        getters_called = sort(r$getters),
-        error = if (is.null(public$error)) NULL else reference_scalar(public$error),
-        rng = case$rng
-    )
+    back
 }
 
-reference_export <- function(
-    consistency_dir = file.path("tools", "consistency"),
-    cases_to_export = NULL
-) {
-    input_dir <- file.path(consistency_dir, "tests", "inputs")
-    snaps_dir <- file.path(consistency_dir, "tests", "_snaps")
-    out_dir <- reference_dir(consistency_dir)
-    if (!dir.exists(out_dir)) {
-        stop("No reference folder at ", out_dir, ": check out sceptre-hub beside ",
-            "this repository or set SCEPTRE_REFERENCE_DIR.", call. = FALSE)
-    }
-    tolerance <- as.numeric(Sys.getenv("SCEPTRE_FROZEN_TOLERANCE", "1e-8"))
-    cases <- consistency_cases()
-    names_to_export <- setdiff(names(cases), "api")
-    if (!is.null(cases_to_export)) {
-        names_to_export <- intersect(names_to_export, cases_to_export)
-    }
+# Where the installed sceptre came from, for the files' provenance fields.
+reference_meta <- function() {
     installed <- as.character(utils::packageVersion("sceptre"))
     if (file.exists("DESCRIPTION")) {
         source_version <- unname(read.dcf("DESCRIPTION", "Version")[1L, 1L])
@@ -914,23 +1025,31 @@ reference_export <- function(
             )
         }
     }
-    commit <- reference_commit()
-    meta <- list(
-        sceptre_version = installed,
-        sceptre_commit = commit
-    )
+    list(sceptre_version = installed, sceptre_commit = reference_commit())
+}
+
+reference_export <- function(
+    consistency_dir = file.path("tools", "consistency"),
+    cases_to_export = NULL
+) {
+    input_dir <- file.path(consistency_dir, "tests", "inputs")
+    out_dir <- reference_dir(consistency_dir)
+    if (!dir.exists(out_dir)) {
+        stop("No reference folder at ", out_dir, ": check out sceptre-hub beside ",
+            "this repository or set SCEPTRE_REFERENCE_DIR.", call. = FALSE)
+    }
+    cases <- consistency_cases()
+    names_to_export <- names(cases)
+    if (!is.null(cases_to_export)) {
+        names_to_export <- intersect(names_to_export, cases_to_export)
+    }
+    meta <- reference_meta()
     entries <- list()
     for (name in names_to_export) {
-        message("Exporting ", name)
-        entries[[name]] <- reference_export_case(
-            name,
-            cases,
-            input_dir,
-            out_dir,
-            snaps_dir,
-            tolerance,
-            meta
-        )
+        message("Recording ", name)
+        recorded <- reference_record_case(name, cases, input_dir, meta)
+        reference_write_case(recorded, out_dir)
+        entries[[name]] <- recorded$entry
     }
     if (is.null(cases_to_export)) {
         manifest <- list(
@@ -946,6 +1065,7 @@ reference_export <- function(
                 kind = RNGkind(),
                 seed = reference_scalar(consistency_case_seed)
             ),
+            inputs = reference_input_digests(input_dir),
             cases = unname(entries)
         )
         reference_write_json(manifest, file.path(out_dir, "manifest.json"))

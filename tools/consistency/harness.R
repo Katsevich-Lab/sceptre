@@ -312,6 +312,17 @@ consistency_observe <- function(object) {
     list(tables = tables, internal = internal)
 }
 
+# The state of an analysis object returned by an exported function, as the
+# reference files record it after each call: what consistency_observe() reads,
+# and after an import the imported matrices and import slots too.
+consistency_state <- function(object, imported = FALSE) {
+    state <- consistency_observe(object)
+    if (imported) {
+        state$import <- consistency_observe_import(object)
+    }
+    state
+}
+
 consistency_summary_text <- function(object) {
     withr::with_options(list(crayon.enabled = FALSE, width = 80L), {
         utils::capture.output(print(object))

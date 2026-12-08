@@ -1,1 +1,1 @@
-snapshot_cases("assignment")
+check_cases("assignment")

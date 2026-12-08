@@ -1,1 +1,1 @@
-snapshot_cases("cache")
+check_cases("cache")

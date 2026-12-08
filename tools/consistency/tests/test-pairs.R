@@ -1,1 +1,1 @@
-snapshot_cases("pairs")
+check_cases("pairs")

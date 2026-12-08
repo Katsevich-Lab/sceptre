@@ -1,1 +1,1 @@
-snapshot_cases("workflow")
+check_cases("workflow")
