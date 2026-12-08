@@ -1,16 +1,16 @@
-# Frozen behavior suite: each case is recorded afresh, as ../export.R records
-# it, and compared with its reference file in sceptre-hub's reference-results
-# folder, the one copy of the recorded results (see ../README.md). Each
-# test-<group>.R file checks one group of cases.
-source(test_path("..", "harness.R"), local = TRUE)
-source(test_path("..", "export.R"), local = TRUE)
-input_dir <- test_path("inputs")
-waive_internal <- identical(Sys.getenv("SCEPTRE_FROZEN_WAIVE_INTERNAL"), "true")
-tolerance <- as.numeric(Sys.getenv("SCEPTRE_FROZEN_TOLERANCE", "1e-8"))
+# Frozen behavior suite: each of sceptre's reference cases is recorded afresh
+# with the installed sceptre and compared with its reference file. The cases,
+# the code that records and compares them, and the reference files are in
+# sceptre-hub's reference-results folder, at the commit pinned in
+# ../sceptre-hub-commit (see ../README.md). Each test-<group>.R file checks one
+# group of cases.
 
-# The reference files: SCEPTRE_REFERENCE_DIR (CI sets it to the pinned commit
-# of sceptre-hub), or a sceptre-hub checkout beside this repository.
-reference_folder <- reference_dir(test_path(".."))
+# The reference-results folder: SCEPTRE_REFERENCE_DIR (CI sets it to the pinned
+# commit of sceptre-hub), or a sceptre-hub checkout beside this repository.
+reference_folder <- Sys.getenv(
+    "SCEPTRE_REFERENCE_DIR",
+    test_path("..", "..", "..", "..", "sceptre-hub", "reference-results")
+)
 if (!file.exists(file.path(reference_folder, "manifest.json"))) {
     stop(
         "No reference files at ", reference_folder, ": check out sceptre-hub ",
@@ -18,8 +18,13 @@ if (!file.exists(file.path(reference_folder, "manifest.json"))) {
         call. = FALSE
     )
 }
+record_dir <- file.path(reference_folder, "record")
+source(file.path(record_dir, "harness.R"), local = TRUE)
+source(file.path(record_dir, "export.R"), local = TRUE)
+input_dir <- file.path(record_dir, "inputs")
+
 local({
-    pinned <- reference_hub_commit(test_path(".."))
+    pinned <- trimws(readLines(test_path("..", "sceptre-hub-commit"), n = 1L))
     checked_out <- reference_git("-C", reference_folder, "rev-parse", "HEAD")
     if (length(checked_out) && !identical(checked_out, pinned)) {
         message(
@@ -30,6 +35,8 @@ local({
     }
 })
 manifest <- reference_read_json(file.path(reference_folder, "manifest.json"))
+waive_internal <- identical(Sys.getenv("SCEPTRE_FROZEN_WAIVE_INTERNAL"), "true")
+tolerance <- as.numeric(Sys.getenv("SCEPTRE_FROZEN_TOLERANCE", "1e-8"))
 
 # Where the fresh recordings are written: SCEPTRE_REFERENCE_OUT (CI uploads it
 # when a case differs, ready to replace the reference files), or a temporary
@@ -51,23 +58,14 @@ check_cases <- function(group) {
     for (name in names(cases)[vapply(cases, `[[`, "", "group") == group]) {
         local({
             case_name <- name
-            entry <- Filter(function(e) identical(e$case, case_name), manifest$cases)
-            fresh <- reference_write_case(
-                reference_record_case(case_name, cases, input_dir, meta),
-                fresh_folder
+            differences <- reference_check_case(
+                case_name, reference_folder, manifest, input_dir, fresh_folder, meta, tolerance
             )
-            expected <- if (length(entry)) {
-                reference_read_json(file.path(reference_folder, entry[[1L]]$file))
-            }
-            compare <- function(part) {
-                if (is.null(expected)) {
-                    return(paste0(case_name, ": no reference file"))
+            report <- function(part) {
+                if (length(differences[[part]])) {
+                    message(paste(utils::head(differences[[part]], 20L), collapse = "\n"))
                 }
-                differences <- reference_compare_case(fresh, expected, tolerance, part)
-                if (length(differences)) {
-                    message(paste(utils::head(differences, 20L), collapse = "\n"))
-                }
-                differences
+                differences[[part]]
             }
             test_that(paste("public outputs:", case_name), {
                 difference <- platform_differences[[case_name]]
@@ -76,13 +74,13 @@ check_cases <- function(group) {
                         tolower(Sys.info()[["sysname"]]) == difference[[1L]],
                     difference[[2L]]
                 )
-                expect_equal(compare("public"), character())
+                expect_equal(report("public"), character())
             })
             # A restructuring that moves slots may waive these checks, and must
             # then say so in its pull request.
             test_that(paste("internal state:", case_name), {
                 skip_if(waive_internal, "internal state waived")
-                expect_equal(compare("internal"), character())
+                expect_equal(report("internal"), character())
             })
         })
     }

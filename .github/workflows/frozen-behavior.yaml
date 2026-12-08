@@ -63,8 +63,9 @@ jobs:
       - name: Install sceptre
         run: R CMD INSTALL --no-docs .
 
-      # The reference results live in sceptre-hub (reference-results/), shared
-      # with pysceptre, at the commit this checkout pins.
+      # The reference results, and the code that records and compares the
+      # cases, live in sceptre-hub (reference-results/), at the commit this
+      # checkout pins.
       - name: Fetch the reference results
         run: |
           commit="$(head -n 1 tools/consistency/sceptre-hub-commit)"
