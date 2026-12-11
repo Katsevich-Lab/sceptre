@@ -71,6 +71,11 @@ its permutation p-values depend on ties (`platform_differences` in
 CI installs `R.utils`, which `data.table::fread()` needs to read the gzipped
 Cell Ranger example files.
 
+For the disk-backed workflow use
+[ondisc 1.3.5 with the upstream pairwise QC fix](https://github.com/timothy-barry/ondisc/commit/589803edea2a66ad15e7f07186bee16c7739ab8c),
+which the frozen-behavior CI job installs. Local runs can install that
+revision with `pak::pkg_install("timothy-barry/ondisc@589803edea2a66ad15e7f07186bee16c7739ab8c")`.
+
 ## Accepting a change of results
 
 When a change is meant to alter results, record the cases again as
