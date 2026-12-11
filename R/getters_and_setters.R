@@ -47,9 +47,7 @@ get_response_matrix <- function(sceptre_object) {
 #' @rdname get_response_matrix
 #' @export
 get_grna_matrix <- function(sceptre_object) {
-    guide_experiment <- SingleCellExperiment::altExp(
-        get_screen(sceptre_object), "grna", withDimnames = FALSE
-    )
+    guide_experiment <- SingleCellExperiment::altExp(get_screen(sceptre_object), "grna")
     get_screen_counts(guide_experiment)
 }
 
@@ -73,10 +71,11 @@ get_screen <- function(sceptre_object) {
 }
 
 
-# Legacy ODMs do not support applying the container's dimnames to the assay.
+# Return counts with the experiment's row and column labels when supported.
 get_screen_counts <- function(experiment) {
     counts <- SummarizedExperiment::assay(experiment, "counts", withDimnames = FALSE)
     if (methods::is(counts, "odm")) {
+        # Applying the experiment's dimnames to a legacy ODM raises an error.
         return(counts)
     }
     SummarizedExperiment::assay(experiment, "counts")
