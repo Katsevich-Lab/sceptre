@@ -51,6 +51,19 @@ jobs:
           r-version: '4.6.0'
           use-public-rspm: true
 
+      # The pinned ondisc source build links against Rhdf5lib and its libraries.
+      - name: Make OpenSSL available to the macOS linker
+        if: runner.os == 'macOS'
+        run: |
+          brew list --versions openssl@3 >/dev/null || brew install openssl@3
+          echo "LIBRARY_PATH=$(brew --prefix openssl@3)/lib${LIBRARY_PATH:+:$LIBRARY_PATH}" >> "$GITHUB_ENV"
+
+      - name: Install HDF5 build dependencies on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libcurl4-openssl-dev libssl-dev
+
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           dependencies: '"hard"'
@@ -77,6 +90,7 @@ jobs:
           echo "SCEPTRE_REFERENCE_OUT=$RUNNER_TEMP/fresh-reference-results" >> "$GITHUB_ENV"
 
       - name: Run the frozen behavior suite
+        id: frozen-tests
         run: |
           Rscript -e 'testthat::test_dir("tools/consistency/tests", package = "sceptre", load_package = "installed", stop_on_failure = TRUE)'
 
@@ -84,7 +98,7 @@ jobs:
       # to accept a change, copy the changed files into sceptre-hub and move
       # the pinned commit.
       - name: Upload the recorded results
-        if: failure()
+        if: failure() && steps.frozen-tests.outcome == 'failure'
         uses: actions/upload-artifact@v7
         with:
           name: frozen-behavior-recorded-${{ matrix.config.os }}
