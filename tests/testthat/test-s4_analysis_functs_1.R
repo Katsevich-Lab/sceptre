@@ -36,9 +36,7 @@ test_that("import_data", {
     # most of the slots are so simple that only cursory tests are done, mostly to confirm
     # that future changes do not change the API
     all_slots <- c(
-        "response_matrix",
-        "grna_matrix",
-        "covariate_data_frame",
+        "data",
         "covariate_matrix",
         "grna_target_data_frame",
         "low_moi",
@@ -100,27 +98,30 @@ test_that("import_data", {
     expect_equal(slotNames(sceptre_object_high_with_ec), all_slots)
 
     ##### slots set in section 4 of `import_data`
+    expected_response <- set_matrix_accessibility(response_matrix)
+    expected_grna <- set_matrix_accessibility(grna_matrix)
+    colnames(expected_response) <- colnames(expected_grna) <- as.character(seq_len(num_cells))
     expect_equal(
         get_response_matrix(sceptre_object_high_with_ec),
-        set_matrix_accessibility(response_matrix)
+        expected_response
     )
     expect_equal(
         get_grna_matrix(sceptre_object_high_with_ec),
-        set_matrix_accessibility(grna_matrix)
+        expected_grna
     )
 
     expect_true(sceptre_object_low_no_ec_with_response_names@low_moi)
     expect_false(sceptre_object_high_with_ec@low_moi)
 
     expect_equal(
-        sceptre_object_low_no_ec_with_response_names@covariate_data_frame |>
+        get_cell_covariates(sceptre_object_low_no_ec_with_response_names) |>
             rownames(),
         as.character(seq_len(num_cells))
     )
 
     expect_equal(
         names(
-            sceptre_object_low_no_ec_with_response_names@covariate_data_frame
+            get_cell_covariates(sceptre_object_low_no_ec_with_response_names)
         ),
         c(
             "response_n_nonzero",
@@ -130,7 +131,7 @@ test_that("import_data", {
         )
     )
     expect_equal(
-        names(sceptre_object_high_with_ec@covariate_data_frame),
+        names(get_cell_covariates(sceptre_object_high_with_ec)),
         c(
             "response_n_nonzero",
             "response_n_umis",
@@ -140,7 +141,7 @@ test_that("import_data", {
         )
     )
     expect_equal(
-        sceptre_object_high_with_ec@covariate_data_frame$x,
+        get_cell_covariates(sceptre_object_high_with_ec)$x,
         extra_covariates$x
     )
 

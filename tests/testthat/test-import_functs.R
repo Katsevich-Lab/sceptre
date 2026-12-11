@@ -104,8 +104,10 @@ test_that("Cell Ranger barcode files remain optional", {
         grna_target_data_frame = inputs$grna_target_data_frame
     ))
 
-    expect_null(colnames(get_response_matrix(sceptre_object)))
-    expect_null(colnames(get_grna_matrix(sceptre_object)))
+    response <- get_response_matrix(sceptre_object)
+    cell_ids <- as.character(seq_len(ncol(response)))
+    expect_identical(colnames(response), cell_ids)
+    expect_identical(colnames(get_grna_matrix(sceptre_object)), cell_ids)
 })
 
 
