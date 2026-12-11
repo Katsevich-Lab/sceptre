@@ -796,7 +796,7 @@ init_sceptre_object <- function(
     covariate_data_frame$grna_feature_w_max_expression <- covariate_data_frame$grna_frac_umis_max_feature <- NULL
 
     # set data fields
-    sceptre_object@data <- new_sceptre_screen(
+    sceptre_object@data <- new_screen(
         response_matrix, grna_matrix, covariate_data_frame
     )
     sceptre_object@low_moi <- (moi == "low")

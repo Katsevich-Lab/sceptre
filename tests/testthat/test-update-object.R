@@ -15,6 +15,20 @@ test_that("a legacy 0.99.1 RDS upgrades without changing its payload", {
     saveRDS(updated, path)
     expect_identical(sceptre::updateObject(readRDS(path)), updated)
 
+    unnamed <- old
+    for (slot_name in c("response_matrix", "grna_matrix")) {
+        matrices <- attr(unnamed, slot_name)
+        colnames(matrices[[1L]]) <- NULL
+        attr(unnamed, slot_name) <- matrices
+    }
+    covariates <- attr(unnamed, "covariate_data_frame")
+    rownames(covariates) <- NULL
+    attr(unnamed, "covariate_data_frame") <- covariates
+    upgraded_unnamed <- sceptre::updateObject(unnamed)
+    generated_ids <- as.character(seq_len(nrow(covariates)))
+    expect_identical(colnames(get_response_matrix(upgraded_unnamed)), generated_ids)
+    expect_identical(colnames(get_grna_matrix(upgraded_unnamed)), generated_ids)
+
     unsupported <- old
     attr(unsupported, "response_matrix") <- get_response_matrix(updated)
     expect_error(sceptre::updateObject(unsupported), "Unsupported .* storage layout")

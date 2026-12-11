@@ -85,6 +85,7 @@ import_data_from_sce <- function(
 }
 
 
+# Translate guide feature metadata into the target table expected by import_data().
 grna_targets_from_experiment <- function(guides) {
     targets <- as.data.frame(SummarizedExperiment::rowData(guides), optional = TRUE)
     if (!"grna_target" %in% names(targets)) {

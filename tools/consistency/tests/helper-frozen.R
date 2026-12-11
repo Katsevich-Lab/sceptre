@@ -31,6 +31,31 @@ environment(consistency_case_saved_object_0_99_0) <- list2env(
     parent = environment(consistency_case_saved_object_0_99_0)
 )
 source(file.path(record_dir, "export.R"), local = TRUE)
+
+# Parse inputs lack barcodes. Expect the recorded positional identifiers as
+# text on the covariates and as column names on both count matrices.
+label_parse_screen <- function(screen, labels) {
+    screen$tables$cell_covariates$row_names <- labels
+    screen$response_matrix$dimnames[[2L]] <- labels
+    screen$grna_matrix$dimnames[[2L]] <- labels
+    screen
+}
+
+compare_frozen_case <- reference_compare_case
+reference_compare_case <- function(actual, expected, tolerance, part) {
+    if (identical(part, "public") && identical(expected$case, "import_parse")) {
+        saved_import <- expected$observation$value
+        cell_ids <- reference_decode_vector(saved_import$tables$cell_covariates$row_names)
+        labels <- list(type = "character", values = as.list(as.character(cell_ids)))
+        after <- expected$calls[[1L]]$state_after
+        after$tables$cell_covariates$row_names <- labels
+        after$import <- label_parse_screen(after$import, labels)
+        expected$calls[[1L]]$state_after <- after
+        expected$observation$value <- label_parse_screen(saved_import, labels)
+    }
+    compare_frozen_case(actual, expected, tolerance, part)
+}
+
 # Compare the on-disk input against its saved slots. slotNames() follows the
 # current class definition, which has changed since the fixture was written.
 reference_saved_object_slots <- function(path) {

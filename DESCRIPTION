@@ -44,6 +44,7 @@ Imports:
     SingleCellExperiment,
     stats,
     SummarizedExperiment,
+    tibble,
     purrr,
     parallelly (>= 1.23.0),
     withr

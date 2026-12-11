@@ -46,3 +46,24 @@ test_that("an SCE import uses the same counts and covariates as a matrix import"
         "cell names in the same order"
     )
 })
+
+test_that("a supplied cell axis is shared by both assays and the covariates", {
+    data(lowmoi_example_data)
+    inputs <- lowmoi_example_data
+    response <- inputs$response_matrix
+    guides <- inputs$grna_matrix
+    cell_ids <- rev(colnames(response))
+    colnames(response) <- NULL
+    for (named_input in c("guides", "covariates")) {
+        covariates <- inputs$extra_covariates
+        colnames(guides) <- if (named_input == "guides") cell_ids else NULL
+        rownames(covariates) <- if (named_input == "covariates") cell_ids else NULL
+        object <- import_data(
+            response, guides, inputs$grna_target_data_frame,
+            moi = "low", extra_covariates = covariates
+        )
+        expect_identical(colnames(get_response_matrix(object)), cell_ids)
+        expect_identical(colnames(get_grna_matrix(object)), cell_ids)
+        expect_identical(rownames(get_cell_covariates(object)), cell_ids)
+    }
+})

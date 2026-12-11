@@ -70,12 +70,6 @@ read_ondisc_backed_sceptre_object <- function(
         "`grna_odm_file_fp`"
     )
     sceptre_object <- readRDS(sceptre_object_fp)
-    if (!methods::is(sceptre_object, "sceptre_object") ||
-        !methods::.hasSlot(sceptre_object, "integer_id") ||
-        length(sceptre_object@integer_id) != 1L ||
-        is.na(sceptre_object@integer_id)) {
-        stop("The RDS file must contain a sceptre_object with an ondisc archive ID.")
-    }
     response_odm <- ondisc::initialize_odm_from_backing_file(
         response_odm_file_fp
     )
@@ -93,7 +87,8 @@ read_ondisc_backed_sceptre_object <- function(
     }
     # Reconnect the counts before constructing the SCE for an older archive.
     upgraded <- upgrade_sceptre_object(
-        sceptre_object, list(response = response_odm, guide = grna_odm)
+        sceptre_object,
+        backing_counts = list(response = response_odm, guide = grna_odm)
     )
     methods::validObject(upgraded)
     upgraded

@@ -13,6 +13,8 @@
 #'
 #' @import Matrix
 #' @importClassesFrom SingleCellExperiment SingleCellExperiment
+#' @importClassesFrom data.table data.table
+#' @importClassesFrom tibble tbl_df
 #' @name sceptre_object-class
 #' @exportClass sceptre_object
 setClass(
@@ -20,9 +22,6 @@ setClass(
     slots = list(
         # raw data
         data = "SingleCellExperiment",
-        # The legacy Nextflow QC scripts clear this slot before saving.
-        # Counts and covariates are read from data.
-        covariate_data_frame = "data.frame",
         covariate_matrix = "matrix",
         grna_target_data_frame = "data.frame",
         low_moi = "logical",
@@ -120,7 +119,9 @@ setValidity("sceptre_object", function(object) {
 })
 
 
-new_sceptre_screen <- function(response_matrix, grna_matrix, covariates) {
+# Build both assays on one cell axis while leaving the stored matrices intact.
+new_screen <- function(response_matrix, grna_matrix, covariates) {
+    cell_ids <- screen_cell_ids(response_matrix, grna_matrix, covariates)
     screen <- SingleCellExperiment::SingleCellExperiment(
         assays = list(counts = response_matrix)
     )
@@ -130,11 +131,35 @@ new_sceptre_screen <- function(response_matrix, grna_matrix, covariates) {
             covariates, check.names = FALSE
         )
     }
-    SingleCellExperiment::altExp(screen, "grna", withDimnames = FALSE) <-
-        SummarizedExperiment::SummarizedExperiment(
-            assays = list(counts = grna_matrix)
-        )
+    colnames(screen) <- cell_ids
+    guides <- SummarizedExperiment::SummarizedExperiment(
+        assays = list(counts = grna_matrix)
+    )
+    colnames(guides) <- cell_ids
+    SingleCellExperiment::altExp(screen, "grna", withDimnames = FALSE) <- guides
     screen
+}
+
+
+# Check supplied labels before applying the shared names to either assay.
+screen_cell_ids <- function(response_matrix, grna_matrix, covariates) {
+    covariate_ids <- if (.row_names_info(covariates, 1L) > 0L) {
+        rownames(covariates)
+    }
+    input_ids <- Filter(Negate(is.null), list(
+        colnames(response_matrix), colnames(grna_matrix), covariate_ids
+    ))
+    if (length(input_ids) == 0L) {
+        return(as.character(seq_len(ncol(response_matrix))))
+    }
+    ids <- input_ids[[1L]]
+    if (anyNA(ids) || any(!nzchar(ids)) || anyDuplicated(ids)) {
+        stop("Cell IDs must be nonempty and unique.", call. = FALSE)
+    }
+    if (!all(vapply(input_ids, identical, logical(1L), y = ids))) {
+        stop("Supplied cell IDs must be identical and in the same order.", call. = FALSE)
+    }
+    ids
 }
 
 
@@ -168,6 +193,7 @@ setMethod(
 )
 
 
+# Give users upgrade instructions before attempting to read a missing screen.
 check_sceptre_layout <- function(object) {
     if (!methods::.hasSlot(object, "data")) {
         stop(
@@ -181,16 +207,13 @@ check_sceptre_layout <- function(object) {
 }
 
 
-upgrade_sceptre_object <- function(object, backing = NULL) {
-    # These namespaces register the S4 classes of data.tables and tibbles
-    # held by saved analysis objects, including in a fresh R session.
-    loadNamespace("data.table")
-    loadNamespace("dplyr")
+# Preserve saved analysis state and use reopened counts when supplied by the archive reader.
+upgrade_sceptre_object <- function(object, backing_counts = NULL) {
     saved <- attributes(object)
     if (methods::is(saved$data, "SingleCellExperiment")) {
-        if (!is.null(backing)) {
-            object@data <- new_sceptre_screen(
-                backing$response, backing$guide, get_cell_covariates(object)
+        if (!is.null(backing_counts)) {
+            object@data <- new_screen(
+                backing_counts$response, backing_counts$guide, get_cell_covariates(object)
             )
         }
         return(object)
@@ -205,7 +228,7 @@ upgrade_sceptre_object <- function(object, backing = NULL) {
             call. = FALSE
         )
     }
-    if (is.null(backing)) {
+    if (is.null(backing_counts)) {
         if (length(response) != 1L || length(dim(response[[1L]])) != 2L ||
             length(guide) != 1L || length(dim(guide[[1L]])) != 2L) {
             stop(
@@ -224,18 +247,15 @@ upgrade_sceptre_object <- function(object, backing = NULL) {
                 call. = FALSE
             )
         }
-        backing <- list(response = response[[1L]], guide = guide[[1L]])
+        backing_counts <- list(response = response[[1L]], guide = guide[[1L]])
     }
     upgraded <- methods::new("sceptre_object")
-    state_slots <- setdiff(
-        intersect(names(saved), methods::slotNames(upgraded)),
-        "covariate_data_frame"
-    )
+    state_slots <- intersect(names(saved), methods::slotNames(upgraded))
     for (slot_name in state_slots) {
         methods::slot(upgraded, slot_name, check = FALSE) <- saved[[slot_name]]
     }
-    upgraded@data <- new_sceptre_screen(
-        backing$response, backing$guide, covariates
+    upgraded@data <- new_screen(
+        backing_counts$response, backing_counts$guide, covariates
     )
     upgraded
 }

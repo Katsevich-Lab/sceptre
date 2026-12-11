@@ -9,7 +9,7 @@ cis_pair_object <- function(response_ids, metadata) {
     )
     methods::new(
         "sceptre_object",
-        data = new_sceptre_screen(
+        data = new_screen(
             response, response[FALSE, , drop = FALSE], data.frame()
         ),
         grna_target_data_frame = metadata

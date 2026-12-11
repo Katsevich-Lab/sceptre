@@ -22,9 +22,9 @@ test_that("the SCE API extends the frozen names and signatures", {
         frozen$methods$plot[["sceptre_object"]]
     )
     slots <- reference_decode(snapshot$internal[["value$internal"]])$slots
-    old_counts <- c("response_matrix", "grna_matrix")
+    old_screen_slots <- c("response_matrix", "grna_matrix", "covariate_data_frame")
     expect_identical(
         current$internal$slots,
-        c(data = "SingleCellExperiment", slots[!names(slots) %in% old_counts])
+        c(data = "SingleCellExperiment", slots[!names(slots) %in% old_screen_slots])
     )
 })

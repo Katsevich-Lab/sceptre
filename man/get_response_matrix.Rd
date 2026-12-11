@@ -24,6 +24,10 @@ get_cell_covariates(sceptre_object)
 
 \code{get_cell_covariates()} returns the cell covariate data frame contained
 within a \code{sceptre_object}.
+
+In-memory count matrices use the screen's shared cell identifiers as column
+names. The screen uses supplied identifiers or assigns sequential ones when
+none are supplied. Legacy ondisc matrices retain their stored names.
 }
 \description{
 The data getter functions (i.e., \code{get_response_matrix()},

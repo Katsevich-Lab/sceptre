@@ -1,6 +1,7 @@
 # sceptre development version
 
 -   `import_data_from_sce()` imports a `SingleCellExperiment` with response counts in its `counts` assay and guide counts in an alternative experiment. `sceptre_object` stores the input matrices and cell covariates in a `SingleCellExperiment`. The existing getters remain available.
+-   The in-memory count getters return shared cell identifiers. When the inputs lack cell identifiers, the screen assigns sequential text identifiers.
 -   Use `sceptre::updateObject()` to upgrade a supported standalone RDS. The three-file ondisc reader upgrades archives when it reconnects their backing files.
 
 # sceptre 0.99.1

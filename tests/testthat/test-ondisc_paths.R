@@ -58,6 +58,8 @@ test_that("the legacy three-file archive round trips without materializing count
     skip_if_not_installed("ondisc")
     data(lowmoi_example_data)
     inputs <- lowmoi_example_data
+    colnames(inputs$response_matrix) <- colnames(inputs$grna_matrix) <- NULL
+    rownames(inputs$extra_covariates) <- NULL
     directory <- tempfile()
     dir.create(directory)
     on.exit(unlink(directory, recursive = TRUE))
@@ -69,6 +71,7 @@ test_that("the legacy three-file archive round trips without materializing count
     write_ondisc_backed_sceptre_object(backed, directory)
     path <- file.path(directory, "sceptre_object.rds")
     saved <- readRDS(path)
+    expect_identical(colnames(backed@data), as.character(seq_len(ncol(backed@data))))
     expect_identical(attr(saved, "response_matrix"), list())
     expect_identical(attr(saved, "grna_matrix"), list())
     expect_error(sceptre::updateObject(saved), "RDS and both ODM files")
@@ -83,6 +86,7 @@ test_that("the legacy three-file archive round trips without materializing count
         reopened_counts <- getter(reopened)
         original_counts <- getter(backed)
         expect_s4_class(reopened_counts, "odm")
+        expect_null(colnames(reopened_counts))
         expect_identical(dimnames(reopened_counts), dimnames(original_counts))
         expect_identical(reopened_counts[1L, ], original_counts[1L, ])
     }

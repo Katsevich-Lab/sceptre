@@ -1,6 +1,6 @@
 plot_fix_object <- function() {
     object <- methods::new("sceptre_object")
-    object@data <- new_sceptre_screen(
+    object@data <- new_screen(
         matrix(1, 1L, 4L),
         matrix(c(0, 1, 11, 15), 1L, dimnames = list("g", NULL)),
         data.frame()
