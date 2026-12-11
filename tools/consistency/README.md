@@ -59,6 +59,11 @@ restructuring that moves or redefines slots may set
 `SCEPTRE_FROZEN_WAIVE_INTERNAL=true`; the internal checks are then skipped,
 and the pull request must say so.
 
+The SCE migration checks the unchanged names and signatures against the
+released API snapshot and asserts the two additive exports and the new class
+layout in the R API test. The saved-object case opens its original RDS and
+calls `updateObject()` before checking the original results.
+
 ## Platforms
 
 The tolerance is `SCEPTRE_FROZEN_TOLERANCE`, 1e-8 by default. CI runs macOS

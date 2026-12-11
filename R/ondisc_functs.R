@@ -70,6 +70,12 @@ read_ondisc_backed_sceptre_object <- function(
         "`grna_odm_file_fp`"
     )
     sceptre_object <- readRDS(sceptre_object_fp)
+    if (!methods::is(sceptre_object, "sceptre_object") ||
+        !methods::.hasSlot(sceptre_object, "integer_id") ||
+        length(sceptre_object@integer_id) != 1L ||
+        is.na(sceptre_object@integer_id)) {
+        stop("The RDS file must contain a sceptre_object with an ondisc archive ID.")
+    }
     response_odm <- ondisc::initialize_odm_from_backing_file(
         response_odm_file_fp
     )
@@ -85,10 +91,12 @@ read_ondisc_backed_sceptre_object <- function(
             "The `sceptre_object` and `grna_odm` have distinct IDs. The `sceptre_object` likely is associated with a different backing .odm file."
         )
     }
-    # update response_odm and grna_odm and return
-    sceptre_object <- set_response_matrix(sceptre_object, response_odm)
-    sceptre_object <- set_grna_matrix(sceptre_object, grna_odm)
-    return(sceptre_object)
+    # Reconnect the counts before constructing the SCE for an older archive.
+    upgraded <- upgrade_sceptre_object(
+        sceptre_object, list(response = response_odm, guide = grna_odm)
+    )
+    methods::validObject(upgraded)
+    upgraded
 }
 
 
@@ -98,8 +106,13 @@ write_ondisc_backed_sceptre_object <- function(
     sceptre_object,
     directory_to_write
 ) {
-    sceptre_object <- set_grna_matrix(sceptre_object, list())
-    sceptre_object <- set_response_matrix(sceptre_object, list())
+    # Preserve the legacy file layout without serializing counts or ODM paths.
+    if (methods::.hasSlot(sceptre_object, "data")) {
+        attr(sceptre_object, "covariate_data_frame") <- get_cell_covariates(sceptre_object)
+        attr(sceptre_object, "data") <- NULL
+    }
+    attr(sceptre_object, "response_matrix") <- list()
+    attr(sceptre_object, "grna_matrix") <- list()
     # check that dir exists
     directory_to_write <- prepare_directory_to_write(directory_to_write)
     saveRDS(sceptre_object, file.path(directory_to_write, "sceptre_object.rds"))

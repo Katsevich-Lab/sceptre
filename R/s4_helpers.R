@@ -341,6 +341,7 @@ setMethod("print", signature = signature("sceptre_object"), function(x) {
 #'   set_analysis_parameters() |>
 #'   assign_grnas(method = "thresholding") |>
 #'   plot()
+#' @aliases plot,sceptre_object-method
 setMethod("plot", signature = signature("sceptre_object"), function(x, y, ...) {
     args <- list(...)
     args[["sceptre_object"]] <- x
@@ -361,6 +362,7 @@ setMethod("plot", signature = signature("sceptre_object"), function(x, y, ...) {
 
 
 perform_status_check_and_update <- function(sceptre_object, curr_funct) {
+    check_sceptre_layout(sceptre_object)
     rank_vector <- c(
         import_data = 1L,
         set_analysis_parameters = 2L,

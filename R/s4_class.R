@@ -1,17 +1,28 @@
-# class union
+#' A sceptre analysis
+#'
+#' A `sceptre_object` holds the input screen, analysis settings, intermediate
+#' calculations and results. Use [import_data()], [import_data_from_cellranger()],
+#' [import_data_from_parse()] or [import_data_from_sce()] to create one.
+#'
+#' The screen is a [SingleCellExperiment::SingleCellExperiment]. It holds
+#' response counts in its `counts` assay, guide counts in the `counts` assay
+#' of the `grna` alternative experiment, and cell covariates in `colData`.
+#' Use [get_response_matrix()], [get_grna_matrix()] and [get_cell_covariates()]
+#' to get these fields. Use [get_grna_assignments()] and [get_result()] to
+#' retrieve assignments and results. Use [updateObject()] on older objects.
+#'
+#' @slot data The screen as a `SingleCellExperiment`.
 #' @import Matrix
-# setClassUnion("grna_matrix_class", c("matrix", "dgCMatrix", "dgRMatrix",
-# "dgTMatrix", "lgCMatrix", "lgRMatrix", "lgTMatrix"))
-# setClassUnion("response_matrix_class", c("matrix", "dgCMatrix", "dgRMatrix",
-# "dgTMatrix"))
-
-# sceptre object class
+#' @importClassesFrom SingleCellExperiment SingleCellExperiment
+#' @name sceptre_object-class
+#' @exportClass sceptre_object
 setClass(
     "sceptre_object",
     slots = list(
         # raw data
-        response_matrix = "list",
-        grna_matrix = "list",
+        data = "SingleCellExperiment",
+        # The legacy Nextflow QC scripts clear this slot before saving.
+        # Counts and covariates are read from data.
         covariate_data_frame = "data.frame",
         covariate_matrix = "matrix",
         grna_target_data_frame = "data.frame",
@@ -80,3 +91,152 @@ setClass(
         elements_to_analyze = "character"
     )
 )
+
+
+setValidity("sceptre_object", function(object) {
+    screen <- object@data
+    empty_prototype <- identical(dim(screen), c(0L, 0L)) &&
+        length(object@functs_called) == 0L
+    if (empty_prototype) {
+        return(TRUE)
+    }
+    if (!"counts" %in% SummarizedExperiment::assayNames(screen) ||
+        !"grna" %in% SingleCellExperiment::altExpNames(screen)) {
+        return("The screen must contain a response counts assay and a grna alternative experiment.")
+    }
+    guides <- SingleCellExperiment::altExp(screen, "grna", withDimnames = FALSE)
+    if (!"counts" %in% SummarizedExperiment::assayNames(guides)) {
+        return("The grna alternative experiment must contain a counts assay.")
+    }
+    if (ncol(screen) != ncol(guides)) {
+        return("The response and guide counts must have the same number of cells.")
+    }
+    response <- SummarizedExperiment::assay(screen, "counts", withDimnames = FALSE)
+    guide <- SummarizedExperiment::assay(guides, "counts", withDimnames = FALSE)
+    if (!is.null(colnames(response)) && !is.null(colnames(guide)) &&
+        !identical(colnames(response), colnames(guide))) {
+        return("The response and guide counts must have matching cell names in the same order.")
+    }
+    TRUE
+})
+
+
+new_sceptre_screen <- function(response_matrix, grna_matrix, covariates) {
+    screen <- SingleCellExperiment::SingleCellExperiment(
+        assays = list(counts = response_matrix)
+    )
+    # Legacy Nextflow archives saved after QC may have dropped the covariates.
+    if (nrow(covariates) > 0L || ncol(covariates) > 0L) {
+        SummarizedExperiment::colData(screen) <- S4Vectors::DataFrame(
+            covariates, check.names = FALSE
+        )
+    }
+    SingleCellExperiment::altExp(screen, "grna", withDimnames = FALSE) <-
+        SummarizedExperiment::SummarizedExperiment(
+            assays = list(counts = grna_matrix)
+        )
+    screen
+}
+
+
+#' Update a saved sceptre object
+#'
+#' Update a `sceptre_object` saved with the storage layout in `sceptre`
+#' 0.10.0 through 0.10.3 and 0.99.0 through 0.99.1. Counts, input metadata, settings and
+#' existing analysis state are carried over. A current object is returned
+#' unchanged. A legacy ondisc archive requires all three files and should
+#' be opened with [read_ondisc_backed_sceptre_object()].
+#'
+#' For a standalone RDS that contains its counts, run
+#' `fit <- sceptre::updateObject(readRDS("fit.rds"))`. To keep the
+#' upgrade, save the returned object with `saveRDS(fit, "fit-upgraded.rds")`.
+#' The update leaves the source file intact.
+#'
+#' @param object A `sceptre_object`.
+#' @param ... Additional arguments to the Bioconductor generic.
+#' @param verbose Whether to report validation in the Bioconductor generic.
+#' @return The upgraded `sceptre_object`.
+#' @importFrom BiocGenerics updateObject
+#' @exportMethod updateObject
+#' @name updateObject,sceptre_object-method
+#' @aliases updateObject-sceptre_object-method
+setMethod(
+    "updateObject",
+    signature = signature("sceptre_object"),
+    function(object, ..., verbose = FALSE) {
+        upgrade_sceptre_object(object)
+    }
+)
+
+
+check_sceptre_layout <- function(object) {
+    if (!methods::.hasSlot(object, "data")) {
+        stop(
+            "This sceptre_object has an older storage layout. For a standalone ",
+            "RDS, call sceptre::updateObject() on the loaded object. For a ",
+            "legacy ondisc archive, supply all three files to ",
+            "read_ondisc_backed_sceptre_object().",
+            call. = FALSE
+        )
+    }
+}
+
+
+upgrade_sceptre_object <- function(object, backing = NULL) {
+    # These namespaces register the S4 classes of data.tables and tibbles
+    # held by saved analysis objects, including in a fresh R session.
+    loadNamespace("data.table")
+    loadNamespace("dplyr")
+    saved <- attributes(object)
+    if (methods::is(saved$data, "SingleCellExperiment")) {
+        if (!is.null(backing)) {
+            object@data <- new_sceptre_screen(
+                backing$response, backing$guide, get_cell_covariates(object)
+            )
+        }
+        return(object)
+    }
+    response <- saved$response_matrix
+    guide <- saved$grna_matrix
+    covariates <- saved$covariate_data_frame
+    if (!is.list(response) || !is.list(guide) || !is.data.frame(covariates)) {
+        stop(
+            "Unsupported sceptre_object storage layout. Open it with the ",
+            "version that created it and export its inputs or results.",
+            call. = FALSE
+        )
+    }
+    if (is.null(backing)) {
+        if (length(response) != 1L || length(dim(response[[1L]])) != 2L ||
+            length(guide) != 1L || length(dim(guide[[1L]])) != 2L) {
+            stop(
+                "This sceptre_object is missing its count matrices. For an ondisc ",
+                "archive, supply the RDS and both ODM files to ",
+                "read_ondisc_backed_sceptre_object().",
+                call. = FALSE
+            )
+        }
+        # Raw RDS files may contain ondisc handles that cannot be reused
+        # across R sessions. Only the archive reader can reconnect them.
+        if (methods::is(response[[1L]], "odm") || methods::is(guide[[1L]], "odm")) {
+            stop(
+                "This sceptre_object has ondisc-backed counts. Supply the RDS ",
+                "and both ODM files to read_ondisc_backed_sceptre_object().",
+                call. = FALSE
+            )
+        }
+        backing <- list(response = response[[1L]], guide = guide[[1L]])
+    }
+    upgraded <- methods::new("sceptre_object")
+    state_slots <- setdiff(
+        intersect(names(saved), methods::slotNames(upgraded)),
+        "covariate_data_frame"
+    )
+    for (slot_name in state_slots) {
+        methods::slot(upgraded, slot_name, check = FALSE) <- saved[[slot_name]]
+    }
+    upgraded@data <- new_sceptre_screen(
+        backing$response, backing$guide, covariates
+    )
+    upgraded
+}

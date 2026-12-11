@@ -35,7 +35,8 @@
 #' grna_matrix <- get_grna_matrix(sceptre_object)
 #' cell_covariates <- get_cell_covariates(sceptre_object)
 get_response_matrix <- function(sceptre_object) {
-    return(sceptre_object@response_matrix[[1]])
+    check_sceptre_layout(sceptre_object)
+    SummarizedExperiment::assay(sceptre_object@data, "counts", withDimnames = FALSE)
 }
 
 #' Get gRNA matrix
@@ -43,7 +44,11 @@ get_response_matrix <- function(sceptre_object) {
 #' @rdname get_response_matrix
 #' @export
 get_grna_matrix <- function(sceptre_object) {
-    return(sceptre_object@grna_matrix[[1]])
+    check_sceptre_layout(sceptre_object)
+    guide_experiment <- SingleCellExperiment::altExp(
+        sceptre_object@data, "grna", withDimnames = FALSE
+    )
+    SummarizedExperiment::assay(guide_experiment, "counts", withDimnames = FALSE)
 }
 
 #' Get cell covariates
@@ -51,7 +56,12 @@ get_grna_matrix <- function(sceptre_object) {
 #' @rdname get_response_matrix
 #' @export
 get_cell_covariates <- function(sceptre_object) {
-    return(sceptre_object@covariate_data_frame)
+    check_sceptre_layout(sceptre_object)
+    covariates <- SummarizedExperiment::colData(sceptre_object@data)
+    if (ncol(covariates) == 0L) {
+        return(data.frame())
+    }
+    as.data.frame(covariates, optional = TRUE)
 }
 
 
@@ -131,14 +141,4 @@ get_grna_assignments <- function(sceptre_object, apply_cellwise_qc = FALSE) {
         mat <- mat[, sceptre_object@cells_in_use]
     }
     return(mat)
-}
-
-set_response_matrix <- function(sceptre_object, response_matrix) {
-    sceptre_object@response_matrix[[1]] <- response_matrix
-    return(sceptre_object)
-}
-
-set_grna_matrix <- function(sceptre_object, grna_matrix) {
-    sceptre_object@grna_matrix[[1]] <- grna_matrix
-    return(sceptre_object)
 }

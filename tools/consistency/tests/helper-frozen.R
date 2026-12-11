@@ -20,7 +20,25 @@ if (!file.exists(file.path(reference_folder, "manifest.json"))) {
 }
 record_dir <- file.path(reference_folder, "record")
 source(file.path(record_dir, "harness.R"), local = TRUE)
+# Keep the fixture and its recorded outputs frozen. Open this old RDS the same
+# way a user would, by upgrading it after base R deserializes it.
+environment(consistency_case_saved_object_0_99_0) <- list2env(
+    list(readRDS = function(path) {
+        object <- sceptre::updateObject(base::readRDS(path))
+        reference_recorder$saved_object <- object
+        object
+    }),
+    parent = environment(consistency_case_saved_object_0_99_0)
+)
 source(file.path(record_dir, "export.R"), local = TRUE)
+# Compare the on-disk input against its saved slots. slotNames() follows the
+# current class definition, which has changed since the fixture was written.
+reference_saved_object_slots <- function(path) {
+    saved <- attributes(readRDS(path))
+    lapply(saved[names(saved) != "class"], function(slot) {
+        reference_encode(consistency_plain(slot))
+    })
+}
 input_dir <- file.path(record_dir, "inputs")
 
 local({
