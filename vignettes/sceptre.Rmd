@@ -1,19 +1,33 @@
 ---
 title: "Getting started with sceptre"
-output: rmarkdown::html_vignette
+package: sceptre
+output:
+  BiocStyle::html_document:
+    toc: true
+    number_sections: false
 vignette: >
   %\VignetteIndexEntry{Getting started with sceptre}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
 
+# Introduction
+
 `sceptre` is an R package that facilitates statistically rigorous, massively
-scalable, and user-friendly single-cell CRISPR screen data analysis. To get
-started, users should install `sceptre`.
+scalable, and user-friendly single-cell CRISPR screen data analysis. This
+vignette walks through an example analysis, from importing screen data to
+verifying calibration and power and testing for associations.
+
+# Installation
+
+Install `sceptre` from Bioconductor using `BiocManager::install()`. The
+example also uses `R.utils` to read compressed Cell Ranger files.
 
 ```{r install, eval=FALSE}
-install.packages("devtools")
-devtools::install_github("katsevich-lab/sceptre")
+if (!requireNamespace("BiocManager", quietly = TRUE)) {
+    install.packages("BiocManager")
+}
+BiocManager::install(c("sceptre", "R.utils"))
 ```
 
 See the
@@ -28,11 +42,13 @@ library(sceptre)
 The standard pipeline involved in applying `sceptre` to analyze a dataset
 consists of several steps, which we summarize in the following schematic.
 
-```{r schematic, out.width = "650px", fig.align="center", echo = FALSE, fig.cap=c("Standard `sceptre` pipeline")}
+```{r schematic, out.width = "650px", fig.align="center", echo = FALSE, fig.cap="Standard sceptre pipeline"}
 knitr::include_graphics("pipeline_schematic.png")
 ```
 
-This chapter illustrates application of `sceptre` to a small simulated CRISPRi
+# Quick start
+
+This vignette illustrates application of `sceptre` to a small simulated CRISPRi
 screen of candidate enhancers, modeled on that of
 [Gasperini, 2019](https://pubmed.ncbi.nlm.nih.gov/30612741/). The goal of the
 analysis is to confidently link enhancers to genes by testing for changes in
@@ -41,8 +57,6 @@ enhancers.
 
 ```{r setup, echo = FALSE}
 library(Matrix)
-output_directory <- file.path(tempdir(), "sceptre_outputs")
-unlink(output_directory, recursive = TRUE, force = TRUE)
 ```
 
 Using `sceptre` is simple; carrying out an entire analysis requires only a few
@@ -54,46 +68,7 @@ specify the gRNA-gene pairs that we seek to test for association. Then, we call
 the pipeline functions on the `sceptre_object` in order. Finally, we write the
 outputs to a temporary directory.
 
-```{r minimal-example-shown, eval=FALSE}
-# load the data, creating a sceptre_object
-directories <- paste0(
-    system.file("extdata", package = "sceptre"),
-    "/highmoi_example/gem_group_",
-    1:2
-)
-data(grna_target_data_frame_highmoi)
-sceptre_object <- import_data_from_cellranger(
-    directories = directories,
-    moi = "high",
-    grna_target_data_frame = grna_target_data_frame_highmoi
-)
-
-# construct the grna-gene pairs to analyze
-positive_control_pairs <- construct_positive_control_pairs(sceptre_object)
-discovery_pairs <- construct_cis_pairs(
-    sceptre_object,
-    positive_control_pairs = positive_control_pairs
-)
-
-# apply the pipeline functions to the sceptre_object in order
-sceptre_object <- sceptre_object |> # |> is R's base pipe, similar to %>%
-    set_analysis_parameters(discovery_pairs, positive_control_pairs) |>
-    run_calibration_check() |>
-    run_power_check() |>
-    run_discovery_analysis()
-
-# write the results to disk
-output_directory <- file.path(tempdir(), "sceptre_outputs")
-write_outputs_to_directory(sceptre_object, output_directory)
-
-# open the output directory to inspect the results
-browseURL(output_directory)
-```
-
-That's it. The output directory now contains a variety of results and plots from
-the analysis, including the set of significant gRNA-gene pairs:
-
-```{r minimal-example-run, echo=FALSE, message=FALSE, results = "hide"}
+```{r minimal-example, message=FALSE, results="hide"}
 # load the data, creating a sceptre_object
 directories <- paste0(
     system.file("extdata", package = "sceptre"),
@@ -120,7 +95,19 @@ sceptre_object <- sceptre_object |> # |> is R's base pipe, similar to %>%
     run_calibration_check(print_progress = FALSE) |>
     run_power_check(print_progress = FALSE) |>
     run_discovery_analysis(print_progress = FALSE)
+
+# write the results to disk
+output_directory <- tempfile("sceptre_outputs-")
+write_outputs_to_directory(sceptre_object, output_directory)
+
+# open the output directory to inspect the results
+if (interactive()) {
+    browseURL(output_directory)
+}
 ```
+
+That's it. The output directory now contains a variety of results and plots from
+the analysis, including the set of significant gRNA-gene pairs:
 
 ```{r print-discoveries, echo = FALSE}
 # print a subset of the discovery results
@@ -133,6 +120,8 @@ sceptre_object |>
 ```
 
 We describe each step of the pipeline in greater detail below.
+
+# The pipeline step by step
 
 ## 1. Import data
 
@@ -347,23 +336,12 @@ contain which gRNAs. We begin by plotting the UMI count distribution of several
 randomly selected gRNAs via a call to the function
 `plot_grna_count_distributions()`.
 
-```{r plot-grna-counts-shown, eval=FALSE}
-plot_grna_count_distributions(sceptre_object)
+```{r plot-grna-counts-seed, echo=FALSE}
+set.seed(2)
 ```
 
-```{r plot-grna-counts, out.width = "650px", fig.align="center", echo = FALSE, fig.cap=c("Histograms of the gRNA count distributions")}
-set.seed(2)
-p <- plot_grna_count_distributions(sceptre_object = sceptre_object)
-ggplot2::ggsave(
-    filename = "grna_count_distribution.png",
-    plot = p,
-    device = "png",
-    scale = 1.1,
-    width = 5,
-    height = 4,
-    dpi = 330
-)
-knitr::include_graphics("grna_count_distribution.png")
+```{r plot-grna-counts, out.width="650px", fig.align="center", fig.width=5.5, fig.height=4.4, dpi=165, fig.cap="Histograms of the gRNA count distributions"}
+plot_grna_count_distributions(sceptre_object)
 ```
 
 The gRNAs display bimodal count distributions. Consider, for example,
@@ -405,23 +383,12 @@ print(sceptre_object) # output suppressed for brevity
 We can call `plot()` on the resulting `sceptre_object` to render a plot
 summarizing the output of the gRNA-to-cell assignment step.
 
-```{r plot-assignments-shown, eval=FALSE}
-plot(sceptre_object)
+```{r plot-assignments-seed, echo=FALSE}
+set.seed(3)
 ```
 
-```{r plot-assignments, out.width = "650px", fig.align="center", echo = FALSE, fig.cap=c("gRNA-to-cell assignments")}
-set.seed(3)
-p <- plot(sceptre_object)
-ggplot2::ggsave(
-    filename = "grna_count_assignments.png",
-    plot = p,
-    device = "png",
-    scale = 1.1,
-    width = 5,
-    height = 4,
-    dpi = 330
-)
-knitr::include_graphics("grna_count_assignments.png")
+```{r plot-assignments, out.width="650px", fig.align="center", fig.width=5.5, fig.height=4.4, dpi=165, fig.cap="gRNA-to-cell assignments"}
+plot(sceptre_object)
 ```
 
 The top panel plots the gRNA-to-cell assignments of three randomly selected
@@ -478,22 +445,8 @@ print(sceptre_object) # output suppressed for brevity
 We can visualize the output of the QC step by calling `plot()` on the updated
 `sceptre_object`.
 
-```{r plot-qc-shown, eval=FALSE}
+```{r plot-qc, out.width="450px", fig.align="center", fig.width=4.4, fig.height=4.95, dpi=165, fig.cap="Cellwise and pairwise quality control"}
 plot(sceptre_object)
-```
-
-```{r plot-qc, out.width = "450px", fig.align="center", echo = FALSE, fig.cap=c("Cellwise and pairwise quality control")}
-p <- plot(sceptre_object)
-ggplot2::ggsave(
-    filename = "qc.png",
-    plot = p,
-    device = "png",
-    scale = 1.1,
-    width = 4,
-    height = 4.5,
-    dpi = 330
-)
-knitr::include_graphics("qc.png")
 ```
 
 The top panel depicts the outcome of the cellwise QC. The various cellwise QC
@@ -540,23 +493,12 @@ print(sceptre_object) # output suppressed for brevity
 We can assess the outcome of the calibration check by calling `plot()` on the
 resulting `sceptre_object`.
 
-```{r plot-calibration-shown, eval=FALSE}
-plot(sceptre_object)
+```{r plot-calibration-seed, echo=FALSE}
+set.seed(3)
 ```
 
-```{r plot-calibration, out.width = "650px", fig.align="center", echo = FALSE, fig.cap=c("Calibration check results")}
-set.seed(3)
-p <- plot(sceptre_object)
-ggplot2::ggsave(
-    filename = "calibration_check.png",
-    plot = p,
-    device = "png",
-    scale = 1.1,
-    width = 5,
-    height = 4,
-    dpi = 330
-)
-knitr::include_graphics("calibration_check.png")
+```{r plot-calibration, out.width="650px", fig.align="center", fig.width=5.5, fig.height=4.4, dpi=165, fig.cap="Calibration check results"}
+plot(sceptre_object)
 ```
 
 The visualization consists of four panels, which we describe below.
@@ -603,23 +545,12 @@ print(sceptre_object) # output suppressed for brevity
 We can visualize the outcome of the power check by calling `plot()` on the
 resulting `sceptre_object`.
 
-```{r plot-power-shown, eval=FALSE}
-plot(sceptre_object)
+```{r plot-power-seed, echo=FALSE}
+set.seed(3)
 ```
 
-```{r plot-power, out.width = "550px", fig.align="center", echo = FALSE, fig.cap=c("Power check results")}
-set.seed(3)
-p <- plot(sceptre_object)
-ggplot2::ggsave(
-    filename = "power_check.png",
-    plot = p,
-    device = "png",
-    scale = 1.1,
-    width = 4,
-    height = 3,
-    dpi = 330
-)
-knitr::include_graphics("power_check.png")
+```{r plot-power, out.width="550px", fig.align="center", fig.width=4.4, fig.height=3.3, dpi=165, fig.cap="Power check results"}
+plot(sceptre_object)
 ```
 
 Each point in the plot corresponds to a target-response pair, with positive
@@ -643,23 +574,12 @@ print(sceptre_object) # output suppressed for brevity
 We can visualize the outcome of the discovery analysis by calling `plot()` on
 the resulting `sceptre_object`.
 
-```{r plot-discovery-shown, eval=FALSE}
-plot(sceptre_object)
+```{r plot-discovery-seed, echo=FALSE}
+set.seed(3)
 ```
 
-```{r plot-discovery, out.width = "650px", fig.align="center", echo = FALSE, fig.cap=c("Discovery analysis results")}
-set.seed(3)
-p <- plot(sceptre_object)
-ggplot2::ggsave(
-    filename = "discovery_analysis.png",
-    plot = p,
-    device = "png",
-    scale = 1.1,
-    width = 5,
-    height = 4,
-    dpi = 330
-)
-knitr::include_graphics("discovery_analysis.png")
+```{r plot-discovery, out.width="650px", fig.align="center", fig.width=5.5, fig.height=4.4, dpi=165, fig.cap="Discovery analysis results"}
+plot(sceptre_object)
 ```
 
 The visualization consists of four panels.
@@ -735,10 +655,12 @@ as significant). The p-value contained within the `p_value` column is a raw
 head(result)
 ```
 
-## Further reading
+# Further reading
 
 We encourage readers interested in learning more to consult the
 [sceptre manual](https://timothy-barry.github.io/sceptre-book/).
+
+# Session information
 
 ```{r session-info}
 library(sessioninfo)
