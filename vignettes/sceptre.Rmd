@@ -99,11 +99,12 @@ sceptre_object <- sceptre_object |> # |> is R's base pipe, similar to %>%
 # write the results to disk
 output_directory <- tempfile("sceptre_outputs-")
 write_outputs_to_directory(sceptre_object, output_directory)
+```
 
-# open the output directory to inspect the results
-if (interactive()) {
-    browseURL(output_directory)
-}
+To open the output directory, run this command in your R session.
+
+```{r open-output-directory, eval=FALSE}
+browseURL(output_directory)
 ```
 
 That's it. The output directory now contains a variety of results and plots from
