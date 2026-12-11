@@ -73,6 +73,11 @@ CI. On Linux, the public check of `edge_intercept_only_nt` is skipped, because
 its permutation p-values depend on ties (`platform_differences` in
 `tests/helper-frozen.R`).
 
+The separate `edge_two_sided_empirical_ties` case compares all public results
+on both platforms. Its internal intercept is theoretically zero, and the
+pinned Hub comparator accepts roundoff within machine epsilon for that
+coefficient when running with a nonzero tolerance.
+
 CI installs `R.utils`, which `data.table::fread()` needs to read the gzipped
 Cell Ranger example files.
 
