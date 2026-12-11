@@ -17,8 +17,3 @@ Use \code{\link[=get_response_matrix]{get_response_matrix()}}, \code{\link[=get_
 to get these fields. Use \code{\link[=get_grna_assignments]{get_grna_assignments()}} and \code{\link[=get_result]{get_result()}} to
 retrieve assignments and results. Use \code{\link[BiocGenerics:updateObject]{BiocGenerics::updateObject()}} on older objects.
 }
-\section{Slots}{
-
-\describe{
-\item{\code{data}}{The screen as a \code{SingleCellExperiment}.}
-}}

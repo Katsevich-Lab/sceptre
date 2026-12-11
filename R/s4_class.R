@@ -11,7 +11,6 @@
 #' to get these fields. Use [get_grna_assignments()] and [get_result()] to
 #' retrieve assignments and results. Use [updateObject()] on older objects.
 #'
-#' @slot data The screen as a `SingleCellExperiment`.
 #' @import Matrix
 #' @importClassesFrom SingleCellExperiment SingleCellExperiment
 #' @name sceptre_object-class
