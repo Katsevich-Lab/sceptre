@@ -50,6 +50,7 @@ When both matrices store the same unique barcodes in different orders,
 import stops even if the SCE has been renamed. Otherwise, an SCE with
 cell names determines the shared cell order. Import never reorders counts.
 
+The row names of each experiment must be unique, nonmissing, and nonblank.
 The guide IDs come from the guide experiment's row names. Supply
 \code{grna_target_data_frame} as in \code{\link[=import_data]{import_data()}} or place the guide targets in
 the \code{grna_target} column of its \code{rowData}. Missing targets are excluded from

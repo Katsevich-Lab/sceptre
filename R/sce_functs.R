@@ -12,6 +12,7 @@
 #' import stops even if the SCE has been renamed. Otherwise, an SCE with
 #' cell names determines the shared cell order. Import never reorders counts.
 #'
+#' The row names of each experiment must be unique, nonmissing, and nonblank.
 #' The guide IDs come from the guide experiment's row names. Supply
 #' `grna_target_data_frame` as in [import_data()] or place the guide targets in
 #' the `grna_target` column of its `rowData`. Missing targets are excluded from
@@ -64,9 +65,13 @@ import_data_from_sce <- function(
         !"counts" %in% SummarizedExperiment::assayNames(guides)) {
         stop("`sce` and its guide alternative experiment must each have a `counts` assay.")
     }
-    if (is.null(rownames(sce)) || is.null(rownames(guides))) {
-        stop("The response and guide experiments must have feature names.")
+    check_feature_ids <- function(ids, experiment) {
+        if (is.null(ids) || anyNA(ids) || any(!nzchar(trimws(ids)))) {
+            stop("The ", experiment, " experiment must have a nonblank ID for every feature.")
+        }
     }
+    check_feature_ids(rownames(sce), "response")
+    check_feature_ids(rownames(guides), "guide")
     cell_ids <- sce_cell_ids(sce, guides)
     if (is.null(colnames(sce))) {
         colnames(sce) <- colnames(guides) <- cell_ids

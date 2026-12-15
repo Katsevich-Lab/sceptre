@@ -107,6 +107,25 @@ test_that("SCE import uses current cell names and preserves column order", {
     expect_error(import(with_barcodes(sce, ids, other_ids)), "Supplied cell IDs")
 })
 
+test_that("SCE import rejects missing or blank IDs in either experiment", {
+    import <- function(response_ids, guide_ids) {
+        sce <- SingleCellExperiment::SingleCellExperiment(
+            assays = list(counts = matrix(1, 2, 3, dimnames = list(response_ids, NULL)))
+        )
+        SingleCellExperiment::altExp(sce, "grna") <-
+            SummarizedExperiment::SummarizedExperiment(
+                assays = list(counts = matrix(1, 2, 3, dimnames = list(guide_ids, NULL))),
+                rowData = S4Vectors::DataFrame(grna_target = c("A", "B"))
+            )
+        import_data_from_sce(sce, moi = "low")
+    }
+
+    for (ids in list(NULL, c("a", NA_character_), c("a", ""), c("a", " \t"))) {
+        expect_error(import(ids, c("g1", "g2")), "response experiment must have a nonblank ID")
+        expect_error(import(c("r1", "r2"), ids), "guide experiment must have a nonblank ID")
+    }
+})
+
 test_that("a supplied cell axis is shared by both assays and the covariates", {
     data(lowmoi_example_data)
     inputs <- lowmoi_example_data
