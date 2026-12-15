@@ -2,7 +2,7 @@
 #'
 #' A `sceptre_object` holds the input screen, analysis settings, intermediate
 #' calculations and results. Use [import_data()], [import_data_from_cellranger()],
-#' [import_data_from_parse()] or [import_data_from_sce()] to create one.
+#' or [import_data_from_parse()] to create one.
 #'
 #' The screen is a [SingleCellExperiment::SingleCellExperiment]. It holds
 #' response counts in its `counts` assay, guide counts in the `counts` assay

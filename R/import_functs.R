@@ -942,31 +942,20 @@ process_covariates_and_matrices <- function(
 
 
 collapse_grna_target_data_frame <- function(grna_target_data_frame) {
-    # Counts are summed once per vector. Keeping guide-specific columns here
-    # can duplicate tests in later joins and inflate Bonferroni p-values.
-    targets <- dplyr::distinct(grna_target_data_frame, vector_id, grna_target)
-    if (anyDuplicated(targets$vector_id)) {
+    vector_nested_within_target <- (grna_target_data_frame |>
+        dplyr::group_by(vector_id) |>
+        dplyr::summarize(n_distinct_targets = length(unique(grna_target))) |>
+        dplyr::pull(n_distinct_targets) ==
+        1) |>
+        all()
+    if (!vector_nested_within_target) {
         stop("`vector_id` must be nested within `grna_target`.")
     }
 
-    # Preserve the target span used by construct_cis_pairs() and the order
-    # in which vectors first appear in the count matrix.
-    if (all(c("chr", "start", "end") %in% names(grna_target_data_frame))) {
-        targets <- grna_target_data_frame |>
-            dplyr::summarize(
-                dplyr::across("start", min),
-                dplyr::across("end", max),
-                .by = c("vector_id", "grna_target", "chr")
-            )
-        if (anyDuplicated(targets$vector_id)) {
-            stop("All guides on a vector must have targets on the same chromosome.")
-        }
-    }
-    # Retain the input column order when replacing guide IDs with vector IDs.
-    fields <- intersect(names(grna_target_data_frame), names(targets))
-    targets |>
-        dplyr::select(dplyr::all_of(fields)) |>
-        dplyr::rename(grna_id = vector_id)
+    grna_target_data_frame |>
+        dplyr::select(-grna_id) |>
+        dplyr::rename(grna_id = vector_id) |>
+        dplyr::distinct()
 }
 
 

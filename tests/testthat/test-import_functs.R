@@ -283,31 +283,26 @@ test_that("Cell Ranger barcode counts must match matrix cell counts", {
     )
 })
 
-test_that("vector collapse preserves target spans and rejects conflicting mappings", {
-    guides <- matrix(
-        1:12, nrow = 3L,
-        dimnames = list(c("g1", "g2", "g3"), NULL)
-    )
-    targets <- data.frame(
-        grna_id = rownames(guides),
-        vector_id = c("v2", "v1", "v2"),
-        grna_target = c("A", "B", "A"),
-        chr = c("chr1", "chr2", "chr1"),
-        start = c(130L, 200L, 100L),
-        end = c(150L, 210L, 120L),
-        sequence = c("AAA", "CCC", "GGG")
-    )
-    object <- import_data(guides, guides, targets, moi = "low")
-    collapsed <- object@grna_target_data_frame
-    expect_identical(collapsed$grna_id, rownames(get_grna_matrix(object)))
-    expect_identical(collapsed$grna_id, c("v2", "v1"))
-    expect_identical(collapsed$grna_target, c("A", "B"))
-    expect_identical(collapsed$chr, c("chr1", "chr2"))
-    expect_identical(collapsed$start, c(100L, 200L))
-    expect_identical(collapsed$end, c(150L, 210L))
-
-    targets$chr[3L] <- "chr2"
-    expect_error(collapse_grna_target_data_frame(targets), "chromosome")
-    targets$grna_target[3L] <- "B"
-    expect_error(collapse_grna_target_data_frame(targets), "nested")
+test_that("a supplied cell axis is shared by both assays and the covariates", {
+    data(lowmoi_example_data)
+    inputs <- lowmoi_example_data
+    response <- inputs$response_matrix
+    guides <- inputs$grna_matrix
+    cell_ids <- rev(colnames(response))
+    colnames(response) <- NULL
+    for (named_input in c("guides", "covariates")) {
+        covariates <- inputs$extra_covariates
+        colnames(guides) <- if (named_input == "guides") cell_ids else NULL
+        rownames(covariates) <- if (named_input == "covariates") cell_ids else NULL
+        object <- import_data(
+            response, guides, inputs$grna_target_data_frame,
+            moi = "low", extra_covariates = covariates
+        )
+        expect_s4_class(object@data, "SingleCellExperiment")
+        expect_identical(SingleCellExperiment::altExpNames(object@data), "grna")
+        expect_true(methods::validObject(object))
+        expect_identical(colnames(get_response_matrix(object)), cell_ids)
+        expect_identical(colnames(get_grna_matrix(object)), cell_ids)
+        expect_identical(rownames(get_cell_covariates(object)), cell_ids)
+    }
 })

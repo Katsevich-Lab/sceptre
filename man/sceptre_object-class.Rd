@@ -7,7 +7,7 @@
 \description{
 A \code{sceptre_object} holds the input screen, analysis settings, intermediate
 calculations and results. Use \code{\link[=import_data]{import_data()}}, \code{\link[=import_data_from_cellranger]{import_data_from_cellranger()}},
-\code{\link[=import_data_from_parse]{import_data_from_parse()}} or \code{\link[=import_data_from_sce]{import_data_from_sce()}} to create one.
+or \code{\link[=import_data_from_parse]{import_data_from_parse()}} to create one.
 }
 \details{
 The screen is a \link[SingleCellExperiment:SingleCellExperiment]{SingleCellExperiment::SingleCellExperiment}. It holds

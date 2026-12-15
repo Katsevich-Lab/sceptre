@@ -60,7 +60,7 @@ restructuring that moves or redefines slots may set
 and the pull request must say so.
 
 The SCE migration checks the unchanged names and signatures against the
-released API snapshot and asserts the two additive exports and the new class
+released API snapshot and asserts the new `updateObject()` export and the new class
 layout in the R API test. The saved-object case opens its original RDS and
 calls `updateObject()` before checking the original results.
 

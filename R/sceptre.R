@@ -30,7 +30,8 @@ utils::globalVariables(c(
     "bin",
     "normalized_count",
     "is_zero",
-    "treatment"
+    "treatment",
+    "n_distinct_targets"
 ))
 #' sceptre
 #'
