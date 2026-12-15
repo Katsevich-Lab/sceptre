@@ -43,6 +43,13 @@ the same cell order. Count matrices use the same in-memory classes as
 \code{\link[=import_data]{import_data()}}, which computes the standard cell covariates.
 }
 \details{
+Cell IDs come from \code{colnames(sce)}. If absent, the importer uses the stored
+count matrix barcodes, which must agree when both matrices supply them.
+If neither supplies barcodes, cells receive sequential text IDs.
+When both matrices store the same unique barcodes in different orders,
+import stops even if the SCE has been renamed. Otherwise, an SCE with
+cell names determines the shared cell order. Import never reorders counts.
+
 The guide IDs come from the guide experiment's row names. Supply
 \code{grna_target_data_frame} as in \code{\link[=import_data]{import_data()}} or place the guide targets in
 the \code{grna_target} column of its \code{rowData}. Missing targets are excluded from

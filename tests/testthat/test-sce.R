@@ -35,16 +35,76 @@ test_that("an SCE import uses the same counts and covariates as a matrix import"
         sort(actual@grna_target_data_frame$grna_id),
         sort(expected@grna_target_data_frame$grna_id)
     )
+})
 
-    colnames(sce) <- paste0("cell", seq_len(ncol(sce)))
-    colnames(guides) <- rev(colnames(sce))
-    suppressWarnings(
-        SingleCellExperiment::altExp(sce, "CRISPR Guide Capture") <- guides
+test_that("SCE import uses current cell names and preserves column order", {
+    response <- matrix(
+        c(1, 2, 3, 4, 5, 6), nrow = 2,
+        dimnames = list(c("gene1", "gene2"), c("A", "B", "C"))
     )
-    expect_error(
-        import_data_from_sce(sce, moi = "low", grna_altexp = "CRISPR Guide Capture"),
-        "cell names in the same order"
+    guide <- matrix(
+        c(3, 0, 0, 2, 1, 0), nrow = 2,
+        dimnames = list(c("g1", "g2"), colnames(response))
     )
+    sce <- SingleCellExperiment::SingleCellExperiment(
+        assays = list(counts = response),
+        colData = S4Vectors::DataFrame(batch = c("one", "two", "two"))
+    )
+    SingleCellExperiment::altExp(sce, "grna") <-
+        SummarizedExperiment::SummarizedExperiment(
+            assays = list(counts = guide),
+            rowData = S4Vectors::DataFrame(grna_target = c("gene1", "non-targeting"))
+        )
+
+    import <- function(x) import_data_from_sce(x, moi = "low", extra_covariates = "batch")
+    check_cells <- function(x, ids) {
+        object <- import(x)
+        expect_identical(colnames(get_response_matrix(object)), ids)
+        expect_identical(colnames(get_grna_matrix(object)), ids)
+        expect_identical(rownames(get_cell_covariates(object)), ids)
+        expect_equal(unname(as.matrix(get_response_matrix(object))), unname(response))
+        expect_equal(unname(as.matrix(get_grna_matrix(object))), unname(guide))
+        expect_identical(get_cell_covariates(object)$batch, c("one", "two", "two"))
+    }
+
+    # Keep the stored assay labels unchanged when renaming the experiment.
+    colnames(sce) <- c("X", "Y", "Z")
+    check_cells(sce, colnames(sce))
+
+    # Change the underlying assay without changing the experiment labels.
+    with_barcodes <- function(x, response_ids, guide_ids) {
+        counts <- response
+        colnames(counts) <- response_ids
+        SummarizedExperiment::assay(x, "counts", withDimnames = FALSE) <- counts
+        guides <- SingleCellExperiment::altExp(x, "grna")
+        counts <- guide
+        colnames(counts) <- guide_ids
+        SummarizedExperiment::assay(guides, "counts", withDimnames = FALSE) <- counts
+        SingleCellExperiment::altExp(x, "grna") <- guides
+        x
+    }
+    ids <- colnames(response)
+    other_ids <- paste0("guide_", ids)
+    check_cells(with_barcodes(sce, ids, other_ids), colnames(sce))
+    check_cells(with_barcodes(sce, NULL, ids), colnames(sce))
+    check_cells(with_barcodes(sce, NULL, NULL), colnames(sce))
+
+    reversed <- sce
+    guides <- SingleCellExperiment::altExp(reversed, "grna")
+    SummarizedExperiment::assay(guides, "counts", withDimnames = FALSE) <-
+        guide[, rev(seq_len(ncol(guide)))]
+    SingleCellExperiment::altExp(reversed, "grna") <- guides
+    expect_error(import(reversed), "different orders")
+
+    colnames(sce) <- NULL
+    check_cells(sce, ids)
+    check_cells(with_barcodes(sce, ids, NULL), ids)
+    guide_only <- with_barcodes(sce, NULL, ids)
+    check_cells(guide_only, ids)
+    no_extras <- import_data_from_sce(guide_only, moi = "low")
+    expect_identical(colnames(get_response_matrix(no_extras)), ids)
+    check_cells(with_barcodes(sce, NULL, NULL), c("1", "2", "3"))
+    expect_error(import(with_barcodes(sce, ids, other_ids)), "Supplied cell IDs")
 })
 
 test_that("a supplied cell axis is shared by both assays and the covariates", {

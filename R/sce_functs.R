@@ -5,6 +5,13 @@
 #' the same cell order. Count matrices use the same in-memory classes as
 #' [import_data()], which computes the standard cell covariates.
 #'
+#' Cell IDs come from `colnames(sce)`. If absent, the importer uses the stored
+#' count matrix barcodes, which must agree when both matrices supply them.
+#' If neither supplies barcodes, cells receive sequential text IDs.
+#' When both matrices store the same unique barcodes in different orders,
+#' import stops even if the SCE has been renamed. Otherwise, an SCE with
+#' cell names determines the shared cell order. Import never reorders counts.
+#'
 #' The guide IDs come from the guide experiment's row names. Supply
 #' `grna_target_data_frame` as in [import_data()] or place the guide targets in
 #' the `grna_target` column of its `rowData`. Missing targets are excluded from
@@ -52,7 +59,7 @@ import_data_from_sce <- function(
         !grna_altexp %in% SingleCellExperiment::altExpNames(sce)) {
         stop("`grna_altexp` must name a guide alternative experiment of `sce`.")
     }
-    guides <- SingleCellExperiment::altExp(sce, grna_altexp, withDimnames = FALSE)
+    guides <- SingleCellExperiment::altExp(sce, grna_altexp)
     if (!"counts" %in% SummarizedExperiment::assayNames(sce) ||
         !"counts" %in% SummarizedExperiment::assayNames(guides)) {
         stop("`sce` and its guide alternative experiment must each have a `counts` assay.")
@@ -60,9 +67,9 @@ import_data_from_sce <- function(
     if (is.null(rownames(sce)) || is.null(rownames(guides))) {
         stop("The response and guide experiments must have feature names.")
     }
-    if (!is.null(colnames(guides)) && !is.null(colnames(sce)) &&
-        !identical(colnames(guides), colnames(sce))) {
-        stop("The response and guide experiments must have matching cell names in the same order.")
+    cell_ids <- sce_cell_ids(sce, guides)
+    if (is.null(colnames(sce))) {
+        colnames(sce) <- colnames(guides) <- cell_ids
     }
     cell_data <- SummarizedExperiment::colData(sce)
     if (!is.character(extra_covariates) || anyDuplicated(extra_covariates) ||
@@ -82,6 +89,27 @@ import_data_from_sce <- function(
         ),
         response_names = response_names
     )
+}
+
+
+# Check stored barcodes before assay() overlays the current experiment names.
+sce_cell_ids <- function(sce, guides) {
+    response <- SummarizedExperiment::assay(sce, "counts", withDimnames = FALSE)
+    guide <- SummarizedExperiment::assay(guides, "counts", withDimnames = FALSE)
+    if (is.null(colnames(sce))) {
+        # Resolve IDs before converting unnamed colData to a base data frame.
+        return(screen_cell_ids(response, guide, data.frame()))
+    }
+
+    response_ids <- colnames(response)
+    guide_ids <- colnames(guide)
+    if (!is.null(response_ids) && !is.null(guide_ids) &&
+        !identical(unname(response_ids), unname(guide_ids)) &&
+        !anyDuplicated(response_ids) && !anyDuplicated(guide_ids) &&
+        setequal(response_ids, guide_ids)) {
+        stop("The response and guide counts store the same cell barcodes in different orders.")
+    }
+    colnames(sce)
 }
 
 
