@@ -282,3 +282,32 @@ test_that("Cell Ranger barcode counts must match matrix cell counts", {
         fixed = TRUE
     )
 })
+
+test_that("vector collapse preserves target spans and rejects conflicting mappings", {
+    guides <- matrix(
+        1:12, nrow = 3L,
+        dimnames = list(c("g1", "g2", "g3"), NULL)
+    )
+    targets <- data.frame(
+        grna_id = rownames(guides),
+        vector_id = c("v2", "v1", "v2"),
+        grna_target = c("A", "B", "A"),
+        chr = c("chr1", "chr2", "chr1"),
+        start = c(130L, 200L, 100L),
+        end = c(150L, 210L, 120L),
+        sequence = c("AAA", "CCC", "GGG")
+    )
+    object <- import_data(guides, guides, targets, moi = "low")
+    collapsed <- object@grna_target_data_frame
+    expect_identical(collapsed$grna_id, rownames(get_grna_matrix(object)))
+    expect_identical(collapsed$grna_id, c("v2", "v1"))
+    expect_identical(collapsed$grna_target, c("A", "B"))
+    expect_identical(collapsed$chr, c("chr1", "chr2"))
+    expect_identical(collapsed$start, c(100L, 200L))
+    expect_identical(collapsed$end, c(150L, 210L))
+
+    targets$chr[3L] <- "chr2"
+    expect_error(collapse_grna_target_data_frame(targets), "chromosome")
+    targets$grna_target[3L] <- "B"
+    expect_error(collapse_grna_target_data_frame(targets), "nested")
+})

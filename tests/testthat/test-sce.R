@@ -67,3 +67,44 @@ test_that("a supplied cell axis is shared by both assays and the covariates", {
         expect_identical(rownames(get_cell_covariates(object)), cell_ids)
     }
 })
+
+test_that("guide annotations do not duplicate vector tests or change Bonferroni results", {
+    data(lowmoi_example_data)
+    inputs <- lowmoi_example_data
+    guides <- inputs$grna_matrix
+    targets <- inputs$grna_target_data_frame
+    target <- targets$grna_target[match(rownames(guides), targets$grna_id)]
+    # Pair the targeting guides on each vector and leave controls separate.
+    vectors <- ifelse(target == "non-targeting", rownames(guides), paste0("v_", target))
+    metadata <- S4Vectors::DataFrame(grna_target = target, vector_id = vectors)
+    pairs <- data.frame(
+        response_id = head(rownames(inputs$response_matrix), 8L),
+        grna_target = target[1L]
+    )
+
+    analyze <- function(metadata) {
+        withr::local_seed(4)
+        sce <- SingleCellExperiment::SingleCellExperiment(
+            assays = list(counts = inputs$response_matrix)
+        )
+        SingleCellExperiment::altExp(sce, "grna") <-
+            SummarizedExperiment::SummarizedExperiment(
+                assays = list(counts = guides), rowData = metadata
+            )
+        object <- import_data_from_sce(sce, moi = "low") |>
+            set_analysis_parameters(
+                discovery_pairs = pairs, grna_integration_strategy = "bonferroni"
+            )
+        expect_identical(object@grna_target_data_frame$grna_id, unique(vectors))
+        expect_equal(nrow(object@discovery_pairs), nrow(pairs))
+        fit <- object |>
+            assign_grnas(method = "maximum") |>
+            run_qc() |>
+            run_discovery_analysis(parallel = FALSE, print_progress = FALSE)
+        get_result(fit, "run_discovery_analysis")
+    }
+
+    expected <- analyze(metadata)
+    metadata$sequence <- paste0("guide_", seq_along(target))
+    expect_equal(analyze(metadata), expected)
+})
