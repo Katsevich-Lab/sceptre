@@ -468,7 +468,7 @@ test_that("discovery detects the planted effect and flags a pair that fails QC",
     ) |>
         `rownames<-`(c("t1", "t2", "t3", paste0("response_", 4:num_responses)))
 
-    response_matrix["t1", cells_expressing_t1] <- 100 # positive control
+    response_matrix["t1", cells_expressing_t1] <- 100 # should be highly significant
     response_matrix["response_4", cells_expressing_t1] <- 100 # discovery pair
     response_matrix["t2", ] <- 100 # should not be significant at all
 
