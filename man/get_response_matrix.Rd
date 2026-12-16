@@ -30,8 +30,8 @@ names. Legacy ondisc matrices retain their stored names.
 }
 \description{
 The data getter functions (i.e., \code{get_response_matrix()},
-\code{get_grna_matrix()}, \code{get_cell_covariates()}) retrieve data from a
-\code{sceptre_object}.
+\code{get_grna_matrix()}, \code{get_cell_covariates()}) return of a specified data
+field from a \code{sceptre_object}.
 }
 \examples{
 # 1. create a sceptre_object

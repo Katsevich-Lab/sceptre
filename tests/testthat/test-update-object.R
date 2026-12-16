@@ -37,16 +37,13 @@ test_that("a legacy 0.99.1 RDS upgrades without changing its payload", {
     expect_error(sceptre::updateObject(old), "RDS and both ODM files")
 })
 
-test_that("only upgrade restores the cell rows of a cleared legacy checkpoint", {
+test_that("upgrade requires one row per cell even with no covariate columns", {
     old <- readRDS(test_path("fixtures", "sceptre_0.99.1_lowmoi.rds"))
     response <- attr(old, "response_matrix")[[1L]]
-    guide <- attr(old, "grna_matrix")[[1L]]
-    expect_error(
-        new_screen(response, guide, data.frame()),
-        "one covariate row per cell"
-    )
-
     attr(old, "covariate_data_frame") <- data.frame()
+    expect_error(sceptre::updateObject(old), "one covariate row per cell")
+
+    attr(old, "covariate_data_frame") <- data.frame(row.names = colnames(response))
     updated <- sceptre::updateObject(old)
     covariates <- get_cell_covariates(updated)
     expect_identical(dim(covariates), c(ncol(response), 0L))

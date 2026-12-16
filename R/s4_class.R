@@ -109,10 +109,11 @@ setClass(
 )
 
 
-# Check that response and guide counts exist and have the same number of cells.
-# Compare stored cell IDs when available, since shared labels can hide reordering.
+# Register the validity method that checks the integrity of a sceptre_object.
 setValidity("sceptre_object", function(object) {
     screen <- object@data
+
+    # Check that response and guide counts exist.
     if (!"counts" %in% SummarizedExperiment::assayNames(screen) ||
         !"grna" %in% SingleCellExperiment::altExpNames(screen)) {
         return("The screen must contain a response counts assay and a grna alternative experiment.")
@@ -121,9 +122,13 @@ setValidity("sceptre_object", function(object) {
     if (!"counts" %in% SummarizedExperiment::assayNames(guides)) {
         return("The grna alternative experiment must contain a counts assay.")
     }
+
+    # Check that both matrices have the same number of cells.
     if (ncol(screen) != ncol(guides)) {
         return("The response and guide counts must have the same number of cells.")
     }
+
+    # Compare stored cell IDs when available, since shared labels can hide reordering.
     response <- SummarizedExperiment::assay(screen, "counts", withDimnames = FALSE)
     guide <- SummarizedExperiment::assay(guides, "counts", withDimnames = FALSE)
     if (!is.null(colnames(response)) && !is.null(colnames(guide)) &&
@@ -252,14 +257,6 @@ upgrade_sceptre_object <- function(object, backing_counts = NULL) {
         backing_counts <- list(response = response[[1L]], guide = guide[[1L]])
     }
 
-    # Legacy Nextflow checkpoints cleared covariates after QC. Restore
-    # the rows without inventing covariates or overriding stored cell IDs.
-    if (nrow(covariates) == 0L && ncol(covariates) == 0L) {
-        n_cells <- ncol(backing_counts$response)
-        covariates <- data.frame(row.names = seq_len(n_cells))
-        rownames(covariates) <- NULL
-    }
-
     # Copy the shared slots to preserve settings, assignments, QC and
     # results without rerunning any analysis steps.
     upgraded <- methods::new("sceptre_object")
@@ -295,6 +292,16 @@ upgrade_sceptre_object <- function(object, backing_counts = NULL) {
 #' @exportMethod updateObject
 #' @name updateObject,sceptre_object-method
 #' @aliases updateObject-sceptre_object-method
+#' @examples
+#' data("lowmoi_example_data")
+#' fit <- import_data(
+#'   response_matrix = lowmoi_example_data$response_matrix,
+#'   grna_matrix = lowmoi_example_data$grna_matrix,
+#'   grna_target_data_frame = lowmoi_example_data$grna_target_data_frame,
+#'   moi = "low"
+#' )
+#' # A current object needs no upgrade.
+#' identical(updateObject(fit), fit)
 setMethod(
     "updateObject",
     signature = signature("sceptre_object"),

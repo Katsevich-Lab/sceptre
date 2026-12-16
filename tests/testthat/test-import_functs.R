@@ -288,7 +288,12 @@ test_that("a supplied cell axis is shared by both assays and the covariates", {
     inputs <- lowmoi_example_data
     response <- inputs$response_matrix
     guides <- inputs$grna_matrix
+
+    # Reverse the example IDs to make their order easy to distinguish.
     cell_ids <- rev(colnames(response))
+
+    # Leave response columns unnamed. In each iteration, only the guide
+    # matrix or the covariate table supplies cell IDs.
     colnames(response) <- NULL
     for (named_input in c("guides", "covariates")) {
         covariates <- inputs$extra_covariates
@@ -301,6 +306,8 @@ test_that("a supplied cell axis is shared by both assays and the covariates", {
         expect_s4_class(object@data, "SingleCellExperiment")
         expect_identical(SingleCellExperiment::altExpNames(object@data), "grna")
         expect_true(methods::validObject(object))
+
+        # All three getters must return the supplied cell IDs in order.
         expect_identical(colnames(get_response_matrix(object)), cell_ids)
         expect_identical(colnames(get_grna_matrix(object)), cell_ids)
         expect_identical(rownames(get_cell_covariates(object)), cell_ids)
@@ -311,7 +318,13 @@ test_that("explicit sequential cell IDs are checked before computing covariates"
     data(lowmoi_example_data)
     inputs <- lowmoi_example_data
     covariates <- inputs$extra_covariates
+
+    # Explicitly supply IDs that look like R's automatic row numbers
+    # but deliberately conflict with the response matrix cell IDs.
     rownames(covariates) <- as.character(seq_len(nrow(covariates)))
+
+    # Both in-memory and on-disk imports must reject the mismatch before
+    # computing covariates can replace the row names with response matrix IDs.
     for (backed in c(FALSE, TRUE)) {
         expect_error(
             import_data(

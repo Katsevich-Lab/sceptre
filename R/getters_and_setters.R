@@ -1,8 +1,8 @@
 #' Data getter functions
 #'
 #' The data getter functions (i.e., `get_response_matrix()`,
-#' `get_grna_matrix()`, `get_cell_covariates()`) retrieve data from a
-#' `sceptre_object`.
+#' `get_grna_matrix()`, `get_cell_covariates()`) return of a specified data
+#' field from a `sceptre_object`.
 #'
 #' @param sceptre_object a `sceptre_object`
 #'

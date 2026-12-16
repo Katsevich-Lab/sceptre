@@ -118,7 +118,9 @@ check_import_data_inputs <- function(
         !is.null(barcode_list$grna_matrix),
         .row_names_info(extra_covariates, 1L) > 0L
     )
-    # Check agreement before assigning response IDs to the covariate rows.
+    # If at least 2 non-default barcode names were provided, they must all be
+    # identical and in the same order.
+    # This is done by looping over all pairs of non-default names
     barcodes_with_names <- barcode_list[were_names_provided]
     if (length(barcodes_with_names) >= 2) {
         for (i in seq_len(length(barcodes_with_names) - 1)) {
