@@ -306,3 +306,22 @@ test_that("a supplied cell axis is shared by both assays and the covariates", {
         expect_identical(rownames(get_cell_covariates(object)), cell_ids)
     }
 })
+
+test_that("explicit sequential cell IDs are checked before computing covariates", {
+    data(lowmoi_example_data)
+    inputs <- lowmoi_example_data
+    covariates <- inputs$extra_covariates
+    rownames(covariates) <- as.character(seq_len(nrow(covariates)))
+    for (backed in c(FALSE, TRUE)) {
+        expect_error(
+            import_data(
+                inputs$response_matrix, inputs$grna_matrix,
+                inputs$grna_target_data_frame, moi = "low",
+                extra_covariates = covariates, use_ondisc = backed,
+                directory_to_write = tempfile()
+            ),
+            "provided cell barcodes in the `response_matrix` and `extra_covariates`",
+            fixed = TRUE
+        )
+    }
+})

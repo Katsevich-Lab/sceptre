@@ -3,7 +3,7 @@ plot_fix_object <- function() {
     object@data <- new_screen(
         matrix(1, 1L, 4L),
         matrix(c(0, 1, 11, 15), 1L, dimnames = list("g", NULL)),
-        data.frame()
+        data.frame(row.names = 1:4)
     )
     object@low_moi <- FALSE
     object@cell_removal_metrics <- rep(0L, 6L)

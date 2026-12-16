@@ -1,8 +1,8 @@
 #' Data getter functions
 #'
 #' The data getter functions (i.e., `get_response_matrix()`,
-#' `get_grna_matrix()`, `get_cell_covariates()`) return of a specified data
-#' field from a `sceptre_object`.
+#' `get_grna_matrix()`, `get_cell_covariates()`) retrieve data from a
+#' `sceptre_object`.
 #'
 #' @param sceptre_object a `sceptre_object`
 #'
@@ -16,9 +16,8 @@
 #' `get_cell_covariates()` returns the cell covariate data frame contained
 #' within a `sceptre_object`.
 #'
-#' In-memory count matrices use the screen's shared cell identifiers as column
-#' names. The screen uses supplied identifiers or assigns sequential ones when
-#' none are supplied. Legacy ondisc matrices retain their stored names.
+#' In-memory count matrices use the screen's shared cell IDs as column
+#' names. Legacy ondisc matrices retain their stored names.
 #' @export
 #' @examples
 #' # 1. create a sceptre_object
@@ -56,11 +55,8 @@ get_grna_matrix <- function(sceptre_object) {
 #' @rdname get_response_matrix
 #' @export
 get_cell_covariates <- function(sceptre_object) {
-    covariates <- SummarizedExperiment::colData(get_screen(sceptre_object))
-    if (ncol(covariates) == 0L) {
-        return(data.frame())
-    }
-    as.data.frame(covariates, optional = TRUE)
+    SummarizedExperiment::colData(get_screen(sceptre_object)) |>
+        as.data.frame(optional = TRUE)
 }
 
 
@@ -73,12 +69,13 @@ get_screen <- function(sceptre_object) {
 
 # Return counts with the experiment's row and column labels when supported.
 get_screen_counts <- function(experiment) {
+    # Inspect the stored counts first. Legacy ODMs cannot accept new dimnames.
     counts <- SummarizedExperiment::assay(experiment, "counts", withDimnames = FALSE)
     if (methods::is(counts, "odm")) {
-        # Applying the experiment's dimnames to a legacy ODM raises an error.
         return(counts)
     }
-    SummarizedExperiment::assay(experiment, "counts")
+
+    SummarizedExperiment::assay(experiment, "counts", withDimnames = TRUE)
 }
 
 

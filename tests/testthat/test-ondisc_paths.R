@@ -100,3 +100,22 @@ test_that("the legacy three-file archive round trips without materializing count
         "response_odm.*distinct IDs"
     )
 })
+
+test_that("ondisc import preserves cell IDs supplied only by the guide matrix", {
+    skip_if_not_installed("ondisc")
+    data(lowmoi_example_data)
+    inputs <- lowmoi_example_data
+    colnames(inputs$response_matrix) <- NULL
+    rownames(inputs$extra_covariates) <- NULL
+    directory <- tempfile()
+    on.exit(unlink(directory, recursive = TRUE))
+    backed <- import_data(
+        inputs$response_matrix, inputs$grna_matrix, inputs$grna_target_data_frame,
+        moi = "low", extra_covariates = inputs$extra_covariates,
+        use_ondisc = TRUE, directory_to_write = directory
+    )
+    expect_identical(
+        rownames(get_cell_covariates(backed)),
+        colnames(inputs$grna_matrix)
+    )
+})

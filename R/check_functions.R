@@ -112,23 +112,13 @@ check_import_data_inputs <- function(
         grna_matrix = colnames(grna_matrix),
         extra_covariates = rownames(extra_covariates)
     )
-    # for matrices we can just check if the names are not NULL, but
-    # `extra_covariates` is a data.frame so
-    # non-default names were provided if (1) it is not just `data.frame()` and
-    # (2) the names are not
-    # just "1", "2", ...
+    # Explicit row names count even if they look like automatic row numbers.
     were_names_provided <- c(
         !is.null(barcode_list$response_matrix),
         !is.null(barcode_list$grna_matrix),
-        nrow(extra_covariates) > 0 &&
-            !identical(
-                barcode_list$extra_covariates,
-                as.character(seq_len(nrow(extra_covariates)))
-            )
+        .row_names_info(extra_covariates, 1L) > 0L
     )
-    # If at least 2 non-default barcode names were provided, they must all be
-    # identical and in the same order.
-    # This is done by looping over all pairs of non-default names
+    # Check agreement before assigning response IDs to the covariate rows.
     barcodes_with_names <- barcode_list[were_names_provided]
     if (length(barcodes_with_names) >= 2) {
         for (i in seq_len(length(barcodes_with_names) - 1)) {

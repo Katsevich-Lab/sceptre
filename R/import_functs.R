@@ -30,10 +30,12 @@
 #' "high".
 #' @param extra_covariates (optional) a data frame containing extra covariates
 #' (e.g., batch, biological replicate) beyond those that `sceptre` can compute.
-#' The rows should follow the same cell ordering as the columns of
-#' `response_matrix` and `grna_matrix`. Cell IDs may be supplied as row names.
-#' When cell IDs are supplied for at least two of these three objects, they must
-#' be identical.
+#' The columns of both matrices and the rows of `extra_covariates` must
+#' follow the same cell order, even when unnamed. Column names of either
+#' matrix or explicit row names of `extra_covariates` can supply the shared
+#' cell IDs. All supplied IDs must match in order and be unique and nonempty.
+#' If no IDs are supplied, the screen assigns sequential text IDs
+#' (`"1"`, `"2"`, ...).
 #' @param response_names (optional) a vector of human-readable response names;
 #' names with the prefix "MT-" are taken as mitochondrial genes and are used to
 #' compute the covariate `response_p_mito`.
@@ -180,6 +182,12 @@ import_data_use_ondisc <- function(
     response_matrix <- processed_inputs$response_matrix
     grna_matrix <- processed_inputs$grna_matrix
     covariate_data_frame <- processed_inputs$covariate_data_frame
+
+    # ODMs drop matrix column names. Preserve the shared cell IDs
+    # on the covariates before writing either matrix to disk.
+    rownames(covariate_data_frame) <- screen_cell_ids(
+        response_matrix, grna_matrix, covariate_data_frame
+    )
 
     # write matrices to disk
     integer_id <- sample(x = seq(0L, .Machine$integer.max), size = 1L)

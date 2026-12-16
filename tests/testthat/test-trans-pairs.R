@@ -12,7 +12,9 @@ test_that("construct_trans_pairs() leaves the caller's positive control table un
     object <- methods::new(
         "sceptre_object",
         data = new_screen(
-            response, response[FALSE, , drop = FALSE], data.frame()
+            response,
+            response[FALSE, , drop = FALSE],
+            data.frame(row.names = colnames(response))
         ),
         grna_target_data_frame = metadata
     )

@@ -20,41 +20,20 @@ if (!file.exists(file.path(reference_folder, "manifest.json"))) {
 }
 record_dir <- file.path(reference_folder, "record")
 source(file.path(record_dir, "harness.R"), local = TRUE)
-# Keep the fixture and its recorded outputs frozen. Open this old RDS the same
-# way a user would, by upgrading it after base R deserializes it.
+source(file.path(record_dir, "export.R"), local = TRUE)
+input_dir <- file.path(record_dir, "inputs")
+
+# Only the saved-object workflow needs to upgrade its input. Tell the
+# recorder which object came from the file so it can trace later calls.
+read_saved_analysis <- function(path) {
+    object <- sceptre::updateObject(base::readRDS(path))
+    reference_recorder$saved_object <- object
+    object
+}
 environment(consistency_case_saved_object_0_99_0) <- list2env(
-    list(readRDS = function(path) {
-        object <- sceptre::updateObject(base::readRDS(path))
-        reference_recorder$saved_object <- object
-        object
-    }),
+    list(readRDS = read_saved_analysis),
     parent = environment(consistency_case_saved_object_0_99_0)
 )
-source(file.path(record_dir, "export.R"), local = TRUE)
-
-# Parse inputs lack barcodes. Expect the recorded positional identifiers as
-# text on the covariates and as column names on both count matrices.
-label_parse_screen <- function(screen, labels) {
-    screen$tables$cell_covariates$row_names <- labels
-    screen$response_matrix$dimnames[[2L]] <- labels
-    screen$grna_matrix$dimnames[[2L]] <- labels
-    screen
-}
-
-compare_frozen_case <- reference_compare_case
-reference_compare_case <- function(actual, expected, tolerance, part) {
-    if (identical(part, "public") && identical(expected$case, "import_parse")) {
-        saved_import <- expected$observation$value
-        cell_ids <- reference_decode_vector(saved_import$tables$cell_covariates$row_names)
-        labels <- list(type = "character", values = as.list(as.character(cell_ids)))
-        after <- expected$calls[[1L]]$state_after
-        after$tables$cell_covariates$row_names <- labels
-        after$import <- label_parse_screen(after$import, labels)
-        expected$calls[[1L]]$state_after <- after
-        expected$observation$value <- label_parse_screen(saved_import, labels)
-    }
-    compare_frozen_case(actual, expected, tolerance, part)
-}
 
 # Compare the on-disk input against its saved slots. slotNames() follows the
 # current class definition, which has changed since the fixture was written.
@@ -64,7 +43,37 @@ reference_saved_object_slots <- function(path) {
         reference_encode(consistency_plain(slot))
     })
 }
-input_dir <- file.path(record_dir, "inputs")
+
+# Parse supplies no barcodes. Derive the expected text IDs from the
+# frozen covariate row numbers, independently of the current import.
+expected_parse_import <- function(expected) {
+    imported <- expected$observation$value
+    row_numbers <- reference_decode_vector(imported$tables$cell_covariates$row_names)
+    labels <- list(type = "character", values = as.list(as.character(row_numbers)))
+
+    # The recorder saves the screen both after the call and in the final
+    # observation. Change only the cell labels in each expected copy.
+    label_screen <- function(screen) {
+        screen$tables$cell_covariates$row_names <- labels
+        screen$response_matrix$dimnames[[2L]] <- labels
+        screen$grna_matrix$dimnames[[2L]] <- labels
+        screen
+    }
+    after <- expected$calls[[1L]]$state_after
+    after$tables$cell_covariates$row_names <- labels
+    after$import <- label_screen(after$import)
+    expected$calls[[1L]]$state_after <- after
+    expected$observation$value <- label_screen(imported)
+    expected
+}
+
+compare_frozen_case <- reference_compare_case
+reference_compare_case <- function(actual, expected, tolerance, part) {
+    if (identical(part, "public") && identical(expected$case, "import_parse")) {
+        expected <- expected_parse_import(expected)
+    }
+    compare_frozen_case(actual, expected, tolerance, part)
+}
 
 local({
     pinned <- trimws(readLines(test_path("..", "sceptre-hub-commit"), n = 1L))

@@ -428,7 +428,7 @@ test_that("run_power_check", {
     )
 })
 
-test_that("run_discovery_analysis", {
+test_that("discovery detects the planted effect and flags a pair that fails QC", {
     grna_target_data_frame <- data.frame(
         grna_id = c("id1", "id2", "id3", "nt1", "nt2"),
         grna_target = c("t1", "t2", "t3", "non-targeting", "non-targeting"),

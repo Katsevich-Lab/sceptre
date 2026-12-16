@@ -5,15 +5,32 @@
 \alias{sceptre_object-class}
 \title{A sceptre analysis}
 \description{
-A \code{sceptre_object} holds the input screen, analysis settings, intermediate
-calculations and results. Use \code{\link[=import_data]{import_data()}}, \code{\link[=import_data_from_cellranger]{import_data_from_cellranger()}},
-or \code{\link[=import_data_from_parse]{import_data_from_parse()}} to create one.
+A \code{sceptre_object} holds a screen and the analysis performed on it.
+Create one with \code{\link[=import_data]{import_data()}}, \code{\link[=import_data_from_cellranger]{import_data_from_cellranger()}} or
+\code{\link[=import_data_from_parse]{import_data_from_parse()}}. As you run each step, save the returned
+object to keep its settings, gRNA assignments, quality control (QC)
+decisions and results.
 }
 \details{
-The screen is a \link[SingleCellExperiment:SingleCellExperiment]{SingleCellExperiment::SingleCellExperiment}. It holds
-response counts in its \code{counts} assay, guide counts in the \code{counts} assay
-of the \code{grna} alternative experiment, and cell covariates in \code{colData}.
-Use \code{\link[=get_response_matrix]{get_response_matrix()}}, \code{\link[=get_grna_matrix]{get_grna_matrix()}} and \code{\link[=get_cell_covariates]{get_cell_covariates()}}
-to get these fields. Use \code{\link[=get_grna_assignments]{get_grna_assignments()}} and \code{\link[=get_result]{get_result()}} to
-retrieve assignments and results. Use \code{\link[BiocGenerics:updateObject]{BiocGenerics::updateObject()}} on older objects.
+Type the object's name or call \code{\link[methods:show]{methods::show()}} for a summary of the
+data. Use \code{\link[=print,sceptre_object-method]{print()}} to see completed steps,
+analysis parameters and available summaries. Use
+\code{\link[=plot,sceptre_object,ANY-method]{plot()}} to plot the most recent step
+when it supports plotting.
+
+The screen is a \link[SingleCellExperiment:SingleCellExperiment]{SingleCellExperiment::SingleCellExperiment}. Use
+\code{\link[=get_response_matrix]{get_response_matrix()}} for response counts, \code{\link[=get_grna_matrix]{get_grna_matrix()}} for
+gRNA counts and \code{\link[=get_cell_covariates]{get_cell_covariates()}} for the covariates of each cell.
+
+After \code{\link[=assign_grnas]{assign_grnas()}}, \code{\link[=get_grna_assignments]{get_grna_assignments()}} returns assignments for
+all cells by default. After \code{\link[=run_qc]{run_qc()}}, set \code{apply_cellwise_qc = TRUE}
+to keep only cells that passed cellwise QC.
+
+Use \code{\link[=get_result]{get_result()}} after running a calibration check, power check or
+discovery analysis. Set \code{analysis} to the name of the step you ran,
+for example \code{get_result(fit, analysis = "run_discovery_analysis")}.
+
+For an older standalone RDS, see
+\code{\link[=updateObject,sceptre_object-method]{updateObject()}}. For a three-file
+ondisc archive, use \code{\link[=read_ondisc_backed_sceptre_object]{read_ondisc_backed_sceptre_object()}}.
 }
