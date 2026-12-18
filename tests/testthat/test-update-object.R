@@ -30,7 +30,8 @@ test_that("a legacy 0.99.1 RDS upgrades without changing its payload", {
     rownames(covariates) <- NULL
     attr(unnamed, "covariate_data_frame") <- covariates
     upgraded_unnamed <- sceptre::updateObject(unnamed)
-    generated_ids <- as.character(seq_len(nrow(covariates)))
+    generated_ids <- paste0("cell_", seq_len(nrow(covariates)))
+    expect_identical(rownames(get_cell_covariates(upgraded_unnamed)), generated_ids)
     expect_identical(colnames(get_response_matrix(upgraded_unnamed)), generated_ids)
     expect_identical(colnames(get_grna_matrix(upgraded_unnamed)), generated_ids)
 

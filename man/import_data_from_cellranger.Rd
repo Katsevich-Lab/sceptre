@@ -57,6 +57,8 @@ response and gRNA matrices and the row names of the cell covariate data frame.
 When multiple directories are supplied, the retained cell barcodes are
 prefixed with their batch identifiers (for example, \code{b1_} and \code{b2_}) to keep
 the cell IDs unique and stable across imports.
+If no directory supplies barcodes and no covariate row names supply IDs,
+sceptre assigns \code{"cell_1"}, \code{"cell_2"}, ... in column order.
 Supplying barcode files for only some directories is an error.
 For standard in-memory objects, a malformed matrix file (for example, one
 with an entry outside the dimensions declared in its header), a matrix file

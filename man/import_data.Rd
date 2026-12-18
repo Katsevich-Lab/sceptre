@@ -44,8 +44,8 @@ The columns of both matrices and the rows of \code{extra_covariates} must
 follow the same cell order, even when unnamed. Column names of either
 matrix or explicit row names of \code{extra_covariates} can supply the shared
 cell IDs. All supplied IDs must match in order and be unique and nonempty.
-If no IDs are supplied, the screen assigns sequential text IDs
-(\code{"1"}, \code{"2"}, ...).}
+If no input supplies IDs, \code{import_data()} assigns \code{"cell_1"}, \code{"cell_2"}, ...
+in column order. Automatic row numbers do not count as supplied IDs.}
 
 \item{response_names}{(optional) a vector of human-readable response names;
 names with the prefix "MT-" are taken as mitochondrial genes and are used to

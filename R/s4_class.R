@@ -174,9 +174,10 @@ screen_cell_ids <- function(response_matrix, grna_matrix, covariates) {
     )
     supplied <- Filter(function(ids) !is.null(ids), sources)
 
-    # If no input supplies IDs, number the cells in their existing order.
+    # The file format uses the cell_ prefix to distinguish generated IDs
+    # from row positions. Keep supplied IDs even when they look numeric.
     if (length(supplied) == 0L) {
-        return(as.character(seq_len(ncol(response_matrix))))
+        return(paste0("cell_", seq_len(ncol(response_matrix)), recycle0 = TRUE))
     }
 
     # Use the first available set of IDs as the reference.

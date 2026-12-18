@@ -65,8 +65,8 @@ layout in the R API test. The saved-object case opens its original RDS and
 calls `updateObject()` before checking the original results.
 
 The Parse fixture has no barcodes. For the public `import_parse` comparison
-only, `expected_parse_import()` uses the frozen covariate row numbers as text
-IDs for the covariate rows and the columns of both count matrices. It adjusts
+only, `expected_parse_import()` prefixes the recorded covariate row numbers
+with `cell_` to get the expected IDs for both matrices and the covariates. It adjusts
 only those labels in the expected post-import state and final observation.
 The comparator still checks the counts and internal state. The helper leaves
 the actual output and pinned 0.99.1 files untouched.

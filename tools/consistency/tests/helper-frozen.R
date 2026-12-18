@@ -49,7 +49,7 @@ reference_saved_object_slots <- function(path) {
 expected_parse_import <- function(expected) {
     imported <- expected$observation$value
     row_numbers <- reference_decode_vector(imported$tables$cell_covariates$row_names)
-    labels <- list(type = "character", values = as.list(as.character(row_numbers)))
+    labels <- list(type = "character", values = as.list(paste0("cell_", row_numbers)))
 
     # The recorder saves the screen both after the call and in the final
     # observation. Change only the cell labels in each expected copy.

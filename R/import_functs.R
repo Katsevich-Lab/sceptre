@@ -34,8 +34,8 @@
 #' follow the same cell order, even when unnamed. Column names of either
 #' matrix or explicit row names of `extra_covariates` can supply the shared
 #' cell IDs. All supplied IDs must match in order and be unique and nonempty.
-#' If no IDs are supplied, the screen assigns sequential text IDs
-#' (`"1"`, `"2"`, ...).
+#' If no input supplies IDs, `import_data()` assigns `"cell_1"`, `"cell_2"`, ...
+#' in column order. Automatic row numbers do not count as supplied IDs.
 #' @param response_names (optional) a vector of human-readable response names;
 #' names with the prefix "MT-" are taken as mitochondrial genes and are used to
 #' compute the covariate `response_p_mito`.
@@ -228,6 +228,8 @@ import_data_use_ondisc <- function(
 #' When multiple directories are supplied, the retained cell barcodes are
 #' prefixed with their batch identifiers (for example, `b1_` and `b2_`) to keep
 #' the cell IDs unique and stable across imports.
+#' If no directory supplies barcodes and no covariate row names supply IDs,
+#' sceptre assigns `"cell_1"`, `"cell_2"`, ... in column order.
 #' Supplying barcode files for only some directories is an error.
 #' For standard in-memory objects, a malformed matrix file (for example, one
 #' with an entry outside the dimensions declared in its header), a matrix file

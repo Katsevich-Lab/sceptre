@@ -105,9 +105,10 @@ test_that("Cell Ranger barcode files remain optional", {
     ))
 
     response <- get_response_matrix(sceptre_object)
-    cell_ids <- as.character(seq_len(ncol(response)))
+    cell_ids <- paste0("cell_", seq_len(ncol(response)))
     expect_identical(colnames(response), cell_ids)
     expect_identical(colnames(get_grna_matrix(sceptre_object)), cell_ids)
+    expect_identical(rownames(get_cell_covariates(sceptre_object)), cell_ids)
 })
 
 
@@ -311,6 +312,34 @@ test_that("a supplied cell axis is shared by both assays and the covariates", {
         expect_identical(colnames(get_response_matrix(object)), cell_ids)
         expect_identical(colnames(get_grna_matrix(object)), cell_ids)
         expect_identical(rownames(get_cell_covariates(object)), cell_ids)
+    }
+})
+
+test_that("only automatic row numbers give way to generated cell IDs", {
+    data(lowmoi_example_data)
+    response <- lowmoi_example_data$response_matrix
+    guides <- lowmoi_example_data$grna_matrix
+    colnames(response) <- colnames(guides) <- NULL
+    covariates <- lowmoi_example_data$extra_covariates
+    numbers <- as.character(seq_len(ncol(response)))
+
+    # Both tables display 1, 2, ... Only the second supplies cell IDs.
+    for (ids in list(NULL, numbers)) {
+        rownames(covariates) <- ids
+        expected <- if (is.null(ids)) paste0("cell_", numbers) else ids
+        for (backed in c(FALSE, TRUE)) {
+            if (backed && !requireNamespace("ondisc", quietly = TRUE)) next
+            object <- import_data(
+                response, guides, lowmoi_example_data$grna_target_data_frame,
+                moi = "low", extra_covariates = covariates, use_ondisc = backed,
+                directory_to_write = tempfile()
+            )
+            expect_identical(rownames(get_cell_covariates(object)), expected)
+            if (!backed) {
+                expect_identical(colnames(get_response_matrix(object)), expected)
+                expect_identical(colnames(get_grna_matrix(object)), expected)
+            }
+        }
     }
 })
 

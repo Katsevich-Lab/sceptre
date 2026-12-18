@@ -1,7 +1,7 @@
 # sceptre development version
 
 -   `sceptre_object` stores the input matrices and cell covariates in a `SingleCellExperiment`. The existing getters remain available.
--   The in-memory count getters return shared cell identifiers. When the inputs lack cell identifiers, the screen assigns sequential text identifiers.
+-   `get_response_matrix()` and `get_grna_matrix()` return the same column names for in-memory counts. When no input supplies cell IDs, sceptre assigns `"cell_1"`, `"cell_2"`, ... in column order.
 -   Use `sceptre::updateObject()` to upgrade a supported standalone RDS.
 -   `read_ondisc_backed_sceptre_object()` and `write_ondisc_backed_sceptre_object()` now stop with an error. Keep all three archive files together and use the version of sceptre that created them. We plan to provide an H5MU converter before release.
 

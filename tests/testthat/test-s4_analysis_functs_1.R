@@ -100,7 +100,8 @@ test_that("import_data", {
     ##### slots set in section 4 of `import_data`
     expected_response <- set_matrix_accessibility(response_matrix)
     expected_grna <- set_matrix_accessibility(grna_matrix)
-    colnames(expected_response) <- colnames(expected_grna) <- as.character(seq_len(num_cells))
+    cell_ids <- paste0("cell_", seq_len(num_cells))
+    colnames(expected_response) <- colnames(expected_grna) <- cell_ids
     expect_equal(
         get_response_matrix(sceptre_object_high_with_ec),
         expected_response
@@ -116,7 +117,7 @@ test_that("import_data", {
     expect_equal(
         get_cell_covariates(sceptre_object_low_no_ec_with_response_names) |>
             rownames(),
-        as.character(seq_len(num_cells))
+        cell_ids
     )
 
     expect_equal(
