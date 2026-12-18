@@ -46,11 +46,15 @@ Imports:
     SummarizedExperiment,
     tibble,
     purrr,
+    parallel,
     parallelly (>= 1.23.0),
+    utils,
     withr
 Depends: 
     R (>= 4.1)
 Suggests:
+    BiocManager,
+    BiocStyle,
     ondisc,
     R.utils,
     sessioninfo,
