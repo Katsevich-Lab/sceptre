@@ -62,12 +62,12 @@ test_that("retired archive functions stop before accessing files", {
             file.path(directory, "response.odm"),
             file.path(directory, "grna.odm")
         ),
-        "version of sceptre that created it",
+        "cannot open legacy disk-backed sceptre objects.*converter.*H5MU",
         class = "defunctError"
     )
     expect_error(
         write_ondisc_backed_sceptre_object(NULL, directory),
-        "no longer writes three-file ondisc archives",
+        "No files were written.*saving screens as H5MU files",
         class = "defunctError"
     )
     expect_false(dir.exists(directory))

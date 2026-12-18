@@ -18,13 +18,16 @@
 The upgraded \code{sceptre_object}.
 }
 \description{
-Update a \code{sceptre_object} saved with the storage layout in \code{sceptre}
-0.10.0 through 0.10.3 and 0.99.0 through 0.99.1. Counts, input metadata, settings and
-existing analysis state are carried over. A current object is returned
-unchanged. This method cannot upgrade
-\link[=read_ondisc_backed_sceptre_object]{three-file ondisc archives}.
+\code{updateObject()} upgrades a \code{sceptre_object} from sceptre 0.10.0 through
+0.10.3 or 0.99.0 through 0.99.1 when both count matrices are in memory.
+It preserves counts, input metadata, settings and analysis state.
+It returns a current object unchanged.
 }
 \details{
+We plan to provide a separate converter for
+\link[=read_ondisc_backed_sceptre_object]{legacy disk-backed sceptre objects}
+before the next release.
+
 For a standalone RDS that contains its counts, run
 \code{fit <- sceptre::updateObject(readRDS("fit.rds"))}. To keep the
 upgrade, save the returned object with \code{saveRDS(fit, "fit-upgraded.rds")}.

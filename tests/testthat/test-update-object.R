@@ -43,7 +43,10 @@ test_that("a legacy 0.99.1 RDS upgrades without changing its payload", {
     # Empty lists indicate that the counts live in separate ODM files.
     attr(old, "response_matrix") <- list()
     attr(old, "grna_matrix") <- list()
-    expect_error(sceptre::updateObject(old), "keep all three files together")
+    expect_error(
+        sceptre::updateObject(old),
+        "requires both matrices in memory.*converter.*H5MU"
+    )
 })
 
 test_that("upgrade requires one row per cell even with no covariate columns", {

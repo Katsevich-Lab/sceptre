@@ -25,9 +25,9 @@
 #' discovery analysis. Set `analysis` to the name of the step you ran,
 #' for example `get_result(fit, analysis = "run_discovery_analysis")`.
 #'
-#' For an older standalone RDS, see
-#' [`updateObject()`][updateObject,sceptre_object-method]. For older archives,
-#' see [three-file ondisc archives][read_ondisc_backed_sceptre_object].
+#' For older objects with both count matrices in memory, see
+#' [`updateObject()`][updateObject,sceptre_object-method]. For disk-backed
+#' objects, see [legacy disk-backed sceptre objects][read_ondisc_backed_sceptre_object].
 #'
 #' @import Matrix
 #' @importClassesFrom SingleCellExperiment SingleCellExperiment
@@ -229,16 +229,16 @@ upgrade_sceptre_object <- function(object) {
     has_guide <- length(guide) == 1L && length(dim(guide[[1L]])) == 2L
     if (!has_response || !has_guide) {
         stop(
-            "This sceptre_object is missing its count matrices. ",
-            "For an ondisc archive, keep all three files together and open ",
-            "the archive with the version of sceptre that created it.",
+            "This sceptre_object is missing one or both count matrices. ",
+            "updateObject() requires both matrices in memory. ",
+            legacy_conversion_plan,
             call. = FALSE
         )
     }
     if (methods::is(response[[1L]], "odm") || methods::is(guide[[1L]], "odm")) {
         stop(
-            "This sceptre_object has ondisc-backed counts. Open the archive ",
-            "with the version of sceptre that created it.",
+            "updateObject() cannot upgrade legacy disk-backed sceptre objects. ",
+            legacy_conversion_plan,
             call. = FALSE
         )
     }
@@ -257,11 +257,14 @@ upgrade_sceptre_object <- function(object) {
 
 #' Update a saved sceptre object
 #'
-#' Update a `sceptre_object` saved with the storage layout in `sceptre`
-#' 0.10.0 through 0.10.3 and 0.99.0 through 0.99.1. Counts, input metadata, settings and
-#' existing analysis state are carried over. A current object is returned
-#' unchanged. This method cannot upgrade
-#' [three-file ondisc archives][read_ondisc_backed_sceptre_object].
+#' `updateObject()` upgrades a `sceptre_object` from sceptre 0.10.0 through
+#' 0.10.3 or 0.99.0 through 0.99.1 when both count matrices are in memory.
+#' It preserves counts, input metadata, settings and analysis state.
+#' It returns a current object unchanged.
+#'
+#' We plan to provide a separate converter for
+#' [legacy disk-backed sceptre objects][read_ondisc_backed_sceptre_object]
+#' before the next release.
 #'
 #' For a standalone RDS that contains its counts, run
 #' `fit <- sceptre::updateObject(readRDS("fit.rds"))`. To keep the
@@ -300,9 +303,10 @@ setMethod(
 check_sceptre_layout <- function(object) {
     if (!methods::.hasSlot(object, "data")) {
         stop(
-            "This sceptre_object has an older storage layout. For a standalone ",
-            "RDS, call sceptre::updateObject() on the loaded object. For a ",
-            "three-file ondisc archive, use the version of sceptre that created it.",
+            "This sceptre_object has an older storage layout. If both count ",
+            "matrices are in memory, call sceptre::updateObject() on the object. ",
+            "For legacy disk-backed sceptre objects, we plan to provide an ",
+            "H5MU converter before the next release.",
             call. = FALSE
         )
     }

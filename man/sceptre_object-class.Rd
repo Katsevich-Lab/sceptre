@@ -30,7 +30,7 @@ Use \code{\link[=get_result]{get_result()}} after running a calibration check, p
 discovery analysis. Set \code{analysis} to the name of the step you ran,
 for example \code{get_result(fit, analysis = "run_discovery_analysis")}.
 
-For an older standalone RDS, see
-\code{\link[=updateObject,sceptre_object-method]{updateObject()}}. For older archives,
-see \link[=read_ondisc_backed_sceptre_object]{three-file ondisc archives}.
+For older objects with both count matrices in memory, see
+\code{\link[=updateObject,sceptre_object-method]{updateObject()}}. For disk-backed
+objects, see \link[=read_ondisc_backed_sceptre_object]{legacy disk-backed sceptre objects}.
 }

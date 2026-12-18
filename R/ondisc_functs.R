@@ -1,15 +1,19 @@
 ##########################
 # READ AND WRITE FUNCTIONS
 ##########################
-#' Retired functions for three-file ondisc archives
+legacy_conversion_plan <- paste0(
+    "Before the next release, we plan to provide a converter that reads ",
+    "the saved object and its count files and writes an H5MU file."
+)
+
+#' Retired functions for legacy disk-backed sceptre objects
 #'
-#' This development version of sceptre no longer reads or writes three-file
-#' ondisc archives. Keep `sceptre_object.rds`, `response.odm` and `grna.odm`
-#' together. To open an existing archive, use the version of sceptre that
-#' created it.
+#' This development version can no longer open or save legacy disk-backed
+#' sceptre objects.
 #'
-#' We plan to provide a converter to the new H5MU format before release.
-#' The converter is not available in this development version.
+#' Before the next release, we plan to provide a converter that reads
+#' `sceptre_object.rds`, `response.odm` and `grna.odm` and writes an H5MU file.
+#' We also plan to support saving new screens directly as H5MU files.
 #'
 #' @param sceptre_object,directory_to_write Former object and output directory.
 #' @param sceptre_object_fp,response_odm_file_fp,grna_odm_file_fp Former paths
@@ -22,9 +26,8 @@ read_ondisc_backed_sceptre_object <- function(
     grna_odm_file_fp
 ) {
     .Defunct(msg = paste0(
-        "This development version of sceptre no longer reads three-file ",
-        "ondisc archives. Keep all three files together and open the archive ",
-        "with the version of sceptre that created it."
+        "This development version cannot open legacy disk-backed sceptre objects. ",
+        legacy_conversion_plan
     ))
 }
 
@@ -36,8 +39,9 @@ write_ondisc_backed_sceptre_object <- function(
     directory_to_write
 ) {
     .Defunct(msg = paste0(
-        "This development version of sceptre no longer writes three-file ",
-        "ondisc archives. No files were written."
+        "This development version no longer writes legacy disk-backed sceptre ",
+        "objects. No files were written. We plan to support saving screens ",
+        "as H5MU files before the next release."
     ))
 }
 

@@ -3,7 +3,7 @@
 \name{read_ondisc_backed_sceptre_object}
 \alias{read_ondisc_backed_sceptre_object}
 \alias{write_ondisc_backed_sceptre_object}
-\title{Retired functions for three-file ondisc archives}
+\title{Retired functions for legacy disk-backed sceptre objects}
 \usage{
 read_ondisc_backed_sceptre_object(
   sceptre_object_fp,
@@ -23,12 +23,11 @@ to the saved object and the response and guide count files.}
 Both functions stop with an error without reading or writing files.
 }
 \description{
-This development version of sceptre no longer reads or writes three-file
-ondisc archives. Keep \code{sceptre_object.rds}, \code{response.odm} and \code{grna.odm}
-together. To open an existing archive, use the version of sceptre that
-created it.
+This development version can no longer open or save legacy disk-backed
+sceptre objects.
 }
 \details{
-We plan to provide a converter to the new H5MU format before release.
-The converter is not available in this development version.
+Before the next release, we plan to provide a converter that reads
+\code{sceptre_object.rds}, \code{response.odm} and \code{grna.odm} and writes an H5MU file.
+We also plan to support saving new screens directly as H5MU files.
 }
