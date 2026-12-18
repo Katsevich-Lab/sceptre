@@ -31,6 +31,6 @@ discovery analysis. Set \code{analysis} to the name of the step you ran,
 for example \code{get_result(fit, analysis = "run_discovery_analysis")}.
 
 For an older standalone RDS, see
-\code{\link[=updateObject,sceptre_object-method]{updateObject()}}. For a three-file
-ondisc archive, use \code{\link[=read_ondisc_backed_sceptre_object]{read_ondisc_backed_sceptre_object()}}.
+\code{\link[=updateObject,sceptre_object-method]{updateObject()}}. For older archives,
+see \link[=read_ondisc_backed_sceptre_object]{three-file ondisc archives}.
 }

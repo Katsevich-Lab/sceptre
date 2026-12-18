@@ -878,27 +878,6 @@ prepare_directory_to_write <- function(directory_to_write) {
 }
 
 
-prepare_ondisc_file_path <- function(file_path, arg_name) {
-    if (is.null(file_path)) {
-        stop(arg_name, " must be supplied.")
-    }
-    if (
-        !(is.character(file_path) &&
-            length(file_path) == 1L &&
-            !is.na(file_path))
-    ) {
-        stop(arg_name, " must be a single file path.")
-    }
-    file_path <- normalizePath(
-        path.expand(file_path),
-        winslash = "/",
-        mustWork = TRUE
-    )
-    check_path_has_no_tilde(file_path, arg_name)
-    return(file_path)
-}
-
-
 check_path_has_no_tilde <- function(file_path, arg_name) {
     if (grepl("~", file_path, fixed = TRUE)) {
         stop(

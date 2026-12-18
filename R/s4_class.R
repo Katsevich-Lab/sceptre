@@ -26,8 +26,8 @@
 #' for example `get_result(fit, analysis = "run_discovery_analysis")`.
 #'
 #' For an older standalone RDS, see
-#' [`updateObject()`][updateObject,sceptre_object-method]. For a three-file
-#' ondisc archive, use [read_ondisc_backed_sceptre_object()].
+#' [`updateObject()`][updateObject,sceptre_object-method]. For older archives,
+#' see [three-file ondisc archives][read_ondisc_backed_sceptre_object].
 #'
 #' @import Matrix
 #' @importClassesFrom SingleCellExperiment SingleCellExperiment
@@ -202,19 +202,9 @@ screen_cell_ids <- function(response_matrix, grna_matrix, covariates) {
 
 # Upgrade an older sceptre object by moving its counts and cell covariates
 # into a SingleCellExperiment while preserving the saved analysis state.
-# For ondisc archives, the reader supplies the reopened count matrices.
-upgrade_sceptre_object <- function(object, backing_counts = NULL) {
-    # A current object needs work only when reopening an ondisc checkpoint.
+upgrade_sceptre_object <- function(object) {
     saved <- attributes(object)
     if (methods::is(saved$data, "SingleCellExperiment")) {
-        if (is.null(backing_counts)) {
-            return(object)
-        }
-        object@data <- new_screen(
-            backing_counts$response,
-            backing_counts$guide,
-            get_cell_covariates(object)
-        )
         return(object)
     }
 
@@ -232,29 +222,24 @@ upgrade_sceptre_object <- function(object, backing_counts = NULL) {
         )
     }
 
-    # A standalone RDS must contain both matrices. For an archive, use
-    # the matrices the reader reopened instead of any saved handles.
-    if (is.null(backing_counts)) {
-        has_response <- length(response) == 1L && length(dim(response[[1L]])) == 2L
-        has_guide <- length(guide) == 1L && length(dim(guide[[1L]])) == 2L
-        if (!has_response || !has_guide) {
-            stop(
-                "This sceptre_object is missing its count matrices. For an ondisc ",
-                "archive, supply the RDS and both ODM files to ",
-                "read_ondisc_backed_sceptre_object().",
-                call. = FALSE
-            )
-        }
-        # Raw RDS files may contain ondisc handles that cannot be reused
-        # across R sessions. Only the archive reader can reconnect them.
-        if (methods::is(response[[1L]], "odm") || methods::is(guide[[1L]], "odm")) {
-            stop(
-                "This sceptre_object has ondisc-backed counts. Supply the RDS ",
-                "and both ODM files to read_ondisc_backed_sceptre_object().",
-                call. = FALSE
-            )
-        }
-        backing_counts <- list(response = response[[1L]], guide = guide[[1L]])
+    # A standalone RDS must contain both matrices. Saved ondisc handles
+    # cannot reliably reopen the count files in another R session.
+    has_response <- length(response) == 1L && length(dim(response[[1L]])) == 2L
+    has_guide <- length(guide) == 1L && length(dim(guide[[1L]])) == 2L
+    if (!has_response || !has_guide) {
+        stop(
+            "This sceptre_object is missing its count matrices. ",
+            "For an ondisc archive, keep all three files together and open ",
+            "the archive with the version of sceptre that created it.",
+            call. = FALSE
+        )
+    }
+    if (methods::is(response[[1L]], "odm") || methods::is(guide[[1L]], "odm")) {
+        stop(
+            "This sceptre_object has ondisc-backed counts. Open the archive ",
+            "with the version of sceptre that created it.",
+            call. = FALSE
+        )
     }
 
     # Copy the shared slots to preserve settings, assignments, QC and
@@ -264,9 +249,7 @@ upgrade_sceptre_object <- function(object, backing_counts = NULL) {
     for (slot_name in state_slots) {
         methods::slot(upgraded, slot_name, check = FALSE) <- saved[[slot_name]]
     }
-    upgraded@data <- new_screen(
-        backing_counts$response, backing_counts$guide, covariates
-    )
+    upgraded@data <- new_screen(response[[1L]], guide[[1L]], covariates)
     upgraded
 }
 
@@ -276,8 +259,8 @@ upgrade_sceptre_object <- function(object, backing_counts = NULL) {
 #' Update a `sceptre_object` saved with the storage layout in `sceptre`
 #' 0.10.0 through 0.10.3 and 0.99.0 through 0.99.1. Counts, input metadata, settings and
 #' existing analysis state are carried over. A current object is returned
-#' unchanged. A legacy ondisc archive requires all three files and should
-#' be opened with [read_ondisc_backed_sceptre_object()].
+#' unchanged. This method cannot upgrade
+#' [three-file ondisc archives][read_ondisc_backed_sceptre_object].
 #'
 #' For a standalone RDS that contains its counts, run
 #' `fit <- sceptre::updateObject(readRDS("fit.rds"))`. To keep the
@@ -318,8 +301,7 @@ check_sceptre_layout <- function(object) {
         stop(
             "This sceptre_object has an older storage layout. For a standalone ",
             "RDS, call sceptre::updateObject() on the loaded object. For a ",
-            "legacy ondisc archive, supply all three files to ",
-            "read_ondisc_backed_sceptre_object().",
+            "three-file ondisc archive, use the version of sceptre that created it.",
             call. = FALSE
         )
     }

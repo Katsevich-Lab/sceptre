@@ -21,8 +21,8 @@ The upgraded \code{sceptre_object}.
 Update a \code{sceptre_object} saved with the storage layout in \code{sceptre}
 0.10.0 through 0.10.3 and 0.99.0 through 0.99.1. Counts, input metadata, settings and
 existing analysis state are carried over. A current object is returned
-unchanged. A legacy ondisc archive requires all three files and should
-be opened with \code{\link[=read_ondisc_backed_sceptre_object]{read_ondisc_backed_sceptre_object()}}.
+unchanged. This method cannot upgrade
+\link[=read_ondisc_backed_sceptre_object]{three-file ondisc archives}.
 }
 \details{
 For a standalone RDS that contains its counts, run

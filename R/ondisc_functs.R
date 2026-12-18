@@ -1,97 +1,31 @@
 ##########################
 # READ AND WRITE FUNCTIONS
 ##########################
-#' Write or read an `ondisc`-backed `sceptre_object`
+#' Retired functions for three-file ondisc archives
 #'
-#' `write_ondisc_backed_sceptre_object()` and
-#' `read_ondisc_backed_sceptre_object()` enable the writing and reading of
-#' `ondisc`-backed `sceptre_object`s, respectively. First,
-#' `write_ondisc_backed_sceptre_object()` writes an `ondisc`-backed
-#' `sceptre_object` to disk, creating a file `sceptre_object.rds` in the
-#' specified directory. Next, `read_ondisc_backed_sceptre_object()` reads and
-#' initializes a `sceptre_object` from a `sceptre_object.rds` file,
-#' `response.odm` file, and `grna.odm` file stored on disk.
+#' This development version of sceptre no longer reads or writes three-file
+#' ondisc archives. Keep `sceptre_object.rds`, `response.odm` and `grna.odm`
+#' together. To open an existing archive, use the version of sceptre that
+#' created it.
 #'
-#' @param sceptre_object a `sceptre_object`
-#' @param directory_to_write the directory in which to write the
-#' `sceptre_object.rds` file
-#' @param sceptre_object_fp file path to a `sceptre_object.rds` file
-#' @param response_odm_file_fp file path to the backing `.odm` file for the
-#' response modality
-#' @param grna_odm_file_fp file path to the backing `.odm` file for the gRNA
-#' modality
+#' We plan to provide a converter to the new H5MU format before release.
+#' The converter is not available in this development version.
 #'
-#' @return `write_ondisc_backed_sceptre_object()` returns NULL, and
-#' `read_ondisc_backed_sceptre_object()` returns an `ondisc`-backed
-#' `sceptre_object`
+#' @param sceptre_object,directory_to_write Former object and output directory.
+#' @param sceptre_object_fp,response_odm_file_fp,grna_odm_file_fp Former paths
+#'   to the saved object and the response and guide count files.
+#' @return Both functions stop with an error without reading or writing files.
 #' @export
-#' @examples
-#' data(lowmoi_example_data)
-#' # 1. create ondisc-backed sceptre_object
-#' sceptre_object <- import_data(
-#'   response_matrix = lowmoi_example_data$response_matrix,
-#'   grna_matrix = lowmoi_example_data$grna_matrix,
-#'   grna_target_data_frame = lowmoi_example_data$grna_target_data_frame,
-#'   extra_covariates = lowmoi_example_data$extra_covariates,
-#'   moi = "low",
-#'   use_ondisc = TRUE,
-#'   directory_to_write = tempdir()
-#' )
-#'
-#' # 2. write
-#' write_ondisc_backed_sceptre_object(
-#'   sceptre_object = sceptre_object,
-#'   directory_to_write = tempdir()
-#' )
-#'
-#' # 3. read
-#' rm(sceptre_object)
-#' sceptre_object <- read_ondisc_backed_sceptre_object(
-#'   sceptre_object_fp = paste0(tempdir(), "/sceptre_object.rds"),
-#'   response_odm_file_fp = paste0(tempdir(), "/response.odm"),
-#'   grna_odm_file_fp = paste0(tempdir(), "/grna.odm")
-#' )
 read_ondisc_backed_sceptre_object <- function(
     sceptre_object_fp,
     response_odm_file_fp,
     grna_odm_file_fp
 ) {
-    # read in objects
-    sceptre_object_fp <- prepare_ondisc_file_path(
-        sceptre_object_fp,
-        "`sceptre_object_fp`"
-    )
-    response_odm_file_fp <- prepare_ondisc_file_path(
-        response_odm_file_fp,
-        "`response_odm_file_fp`"
-    )
-    grna_odm_file_fp <- prepare_ondisc_file_path(
-        grna_odm_file_fp,
-        "`grna_odm_file_fp`"
-    )
-    sceptre_object <- readRDS(sceptre_object_fp)
-    response_odm <- ondisc::initialize_odm_from_backing_file(
-        response_odm_file_fp
-    )
-    grna_odm <- ondisc::initialize_odm_from_backing_file(grna_odm_file_fp)
-    # check for concordance of integer ids
-    if (sceptre_object@integer_id != response_odm@integer_id) {
-        stop(
-            "The `sceptre_object` and `response_odm` have distinct IDs. The `sceptre_object` likely is associated with a different backing .odm file."
-        )
-    }
-    if (sceptre_object@integer_id != grna_odm@integer_id) {
-        stop(
-            "The `sceptre_object` and `grna_odm` have distinct IDs. The `sceptre_object` likely is associated with a different backing .odm file."
-        )
-    }
-    # Reconnect the counts before constructing the SCE for an older archive.
-    upgraded <- upgrade_sceptre_object(
-        sceptre_object,
-        backing_counts = list(response = response_odm, guide = grna_odm)
-    )
-    methods::validObject(upgraded)
-    upgraded
+    .Defunct(msg = paste0(
+        "This development version of sceptre no longer reads three-file ",
+        "ondisc archives. Keep all three files together and open the archive ",
+        "with the version of sceptre that created it."
+    ))
 }
 
 
@@ -101,16 +35,10 @@ write_ondisc_backed_sceptre_object <- function(
     sceptre_object,
     directory_to_write
 ) {
-    # Preserve the legacy file layout without serializing counts or ODM paths.
-    if (methods::.hasSlot(sceptre_object, "data")) {
-        attr(sceptre_object, "covariate_data_frame") <- get_cell_covariates(sceptre_object)
-        attr(sceptre_object, "data") <- NULL
-    }
-    attr(sceptre_object, "response_matrix") <- list()
-    attr(sceptre_object, "grna_matrix") <- list()
-    # check that dir exists
-    directory_to_write <- prepare_directory_to_write(directory_to_write)
-    saveRDS(sceptre_object, file.path(directory_to_write, "sceptre_object.rds"))
+    .Defunct(msg = paste0(
+        "This development version of sceptre no longer writes three-file ",
+        "ondisc archives. No files were written."
+    ))
 }
 
 
