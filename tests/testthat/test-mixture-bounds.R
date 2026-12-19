@@ -11,7 +11,10 @@ mixture_parameters <- function() {
 }
 
 test_that("mixture perturbation bounds use the documented perturbation range", {
-    object <- methods::new("sceptre_object", low_moi = TRUE)
+    screen <- new_screen(
+        matrix(1, 1L, 1L), matrix(1, 1L, 1L), data.frame(row.names = "cell")
+    )
+    object <- methods::new("sceptre_object", data = screen, low_moi = TRUE)
     for (upper in c(19.9, 20)) {
         parameters <- mixture_parameters()
         parameters$g_pert_guess_range[2L] <- upper

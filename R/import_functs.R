@@ -30,10 +30,12 @@
 #' "high".
 #' @param extra_covariates (optional) a data frame containing extra covariates
 #' (e.g., batch, biological replicate) beyond those that `sceptre` can compute.
-#' The rows should follow the same cell ordering as the columns of
-#' `response_matrix` and `grna_matrix`. Cell IDs may be supplied as row names.
-#' When cell IDs are supplied for at least two of these three objects, they must
-#' be identical.
+#' The columns of both matrices and the rows of `extra_covariates` must
+#' follow the same cell order, even when unnamed. Column names of either
+#' matrix or explicit row names of `extra_covariates` can supply the shared
+#' cell IDs. All supplied IDs must match in order and be unique and nonempty.
+#' If no input supplies IDs, `import_data()` assigns `"cell_1"`, `"cell_2"`, ...
+#' in column order. Automatic row numbers do not count as supplied IDs.
 #' @param response_names (optional) a vector of human-readable response names;
 #' names with the prefix "MT-" are taken as mitochondrial genes and are used to
 #' compute the covariate `response_p_mito`.
@@ -181,6 +183,12 @@ import_data_use_ondisc <- function(
     grna_matrix <- processed_inputs$grna_matrix
     covariate_data_frame <- processed_inputs$covariate_data_frame
 
+    # ODMs drop matrix column names. Preserve the shared cell IDs
+    # on the covariates before writing either matrix to disk.
+    rownames(covariate_data_frame) <- screen_cell_ids(
+        response_matrix, grna_matrix, covariate_data_frame
+    )
+
     # write matrices to disk
     integer_id <- sample(x = seq(0L, .Machine$integer.max), size = 1L)
     out <- write_matrices_to_disk(
@@ -220,6 +228,8 @@ import_data_use_ondisc <- function(
 #' When multiple directories are supplied, the retained cell barcodes are
 #' prefixed with their batch identifiers (for example, `b1_` and `b2_`) to keep
 #' the cell IDs unique and stable across imports.
+#' If no directory supplies barcodes and no covariate row names supply IDs,
+#' sceptre assigns `"cell_1"`, `"cell_2"`, ... in column order.
 #' Supplying barcode files for only some directories is an error.
 #' For standard in-memory objects, a malformed matrix file (for example, one
 #' with an entry outside the dimensions declared in its header), a matrix file
@@ -796,9 +806,9 @@ init_sceptre_object <- function(
     covariate_data_frame$grna_feature_w_max_expression <- covariate_data_frame$grna_frac_umis_max_feature <- NULL
 
     # set data fields
-    sceptre_object <- set_response_matrix(sceptre_object, response_matrix)
-    sceptre_object <- set_grna_matrix(sceptre_object, grna_matrix)
-    sceptre_object@covariate_data_frame <- covariate_data_frame
+    sceptre_object@data <- new_screen(
+        response_matrix, grna_matrix, covariate_data_frame
+    )
     sceptre_object@low_moi <- (moi == "low")
     sceptre_object@covariate_names <- sort(colnames(covariate_data_frame))
     sceptre_object@grna_target_data_frame <- grna_target_data_frame |>
@@ -867,27 +877,6 @@ prepare_directory_to_write <- function(directory_to_write) {
     )
     check_path_has_no_tilde(directory_to_write, "`directory_to_write`")
     return(directory_to_write)
-}
-
-
-prepare_ondisc_file_path <- function(file_path, arg_name) {
-    if (is.null(file_path)) {
-        stop(arg_name, " must be supplied.")
-    }
-    if (
-        !(is.character(file_path) &&
-            length(file_path) == 1L &&
-            !is.na(file_path))
-    ) {
-        stop(arg_name, " must be a single file path.")
-    }
-    file_path <- normalizePath(
-        path.expand(file_path),
-        winslash = "/",
-        mustWork = TRUE
-    )
-    check_path_has_no_tilde(file_path, arg_name)
-    return(file_path)
 }
 
 

@@ -15,6 +15,9 @@
 #'
 #' `get_cell_covariates()` returns the cell covariate data frame contained
 #' within a `sceptre_object`.
+#'
+#' In-memory count matrices use the screen's shared cell IDs as column
+#' names. Legacy ondisc matrices retain their stored names.
 #' @export
 #' @examples
 #' # 1. create a sceptre_object
@@ -35,7 +38,7 @@
 #' grna_matrix <- get_grna_matrix(sceptre_object)
 #' cell_covariates <- get_cell_covariates(sceptre_object)
 get_response_matrix <- function(sceptre_object) {
-    return(sceptre_object@response_matrix[[1]])
+    get_screen_counts(get_screen(sceptre_object))
 }
 
 #' Get gRNA matrix
@@ -43,7 +46,8 @@ get_response_matrix <- function(sceptre_object) {
 #' @rdname get_response_matrix
 #' @export
 get_grna_matrix <- function(sceptre_object) {
-    return(sceptre_object@grna_matrix[[1]])
+    guide_experiment <- SingleCellExperiment::altExp(get_screen(sceptre_object), "grna")
+    get_screen_counts(guide_experiment)
 }
 
 #' Get cell covariates
@@ -51,7 +55,27 @@ get_grna_matrix <- function(sceptre_object) {
 #' @rdname get_response_matrix
 #' @export
 get_cell_covariates <- function(sceptre_object) {
-    return(sceptre_object@covariate_data_frame)
+    SummarizedExperiment::colData(get_screen(sceptre_object)) |>
+        as.data.frame(optional = TRUE)
+}
+
+
+# Report old layouts consistently at every public screen getter.
+get_screen <- function(sceptre_object) {
+    check_sceptre_layout(sceptre_object)
+    sceptre_object@data
+}
+
+
+# Return counts with the experiment's row and column labels when supported.
+get_screen_counts <- function(experiment) {
+    # Inspect the stored counts first. Legacy ODMs cannot accept new dimnames.
+    counts <- SummarizedExperiment::assay(experiment, "counts", withDimnames = FALSE)
+    if (methods::is(counts, "odm")) {
+        return(counts)
+    }
+
+    SummarizedExperiment::assay(experiment, "counts", withDimnames = TRUE)
 }
 
 
@@ -131,14 +155,4 @@ get_grna_assignments <- function(sceptre_object, apply_cellwise_qc = FALSE) {
         mat <- mat[, sceptre_object@cells_in_use]
     }
     return(mat)
-}
-
-set_response_matrix <- function(sceptre_object, response_matrix) {
-    sceptre_object@response_matrix[[1]] <- response_matrix
-    return(sceptre_object)
-}
-
-set_grna_matrix <- function(sceptre_object, grna_matrix) {
-    sceptre_object@grna_matrix[[1]] <- grna_matrix
-    return(sceptre_object)
 }

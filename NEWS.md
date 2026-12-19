@@ -1,3 +1,10 @@
+# sceptre development version
+
+-   `sceptre_object` stores the input matrices and cell covariates in a `SingleCellExperiment`. The existing getters remain available.
+-   `get_response_matrix()` and `get_grna_matrix()` return the same column names for in-memory counts. When no input supplies cell IDs, sceptre assigns `"cell_1"`, `"cell_2"`, ... in column order.
+-   Use `sceptre::updateObject()` to upgrade a supported older object with both count matrices in memory.
+-   `read_ondisc_backed_sceptre_object()` and `write_ondisc_backed_sceptre_object()` now stop with an error. Before the next release, we plan to support converting legacy disk-backed sceptre objects to H5MU files and saving new screens directly in that format.
+
 # sceptre 0.99.1
 
 -   Two-sided empirical p-values are now capped at 1. Previously, when the observed test statistic tied with many of the resampled statistics (for example, a response with the same count in every cell), the reported p-value could exceed 1, up to 2 ([issue #237](https://github.com/Katsevich-Lab/sceptre/issues/237)). One-sided p-values, p-values at or below 1 and significance calls are unchanged. With `grna_integration_strategy = "bonferroni"`, if two or more of a target's gRNAs have p-values capped at 1, the combined result now takes its fold change and nonzero-cell counts from the first of these gRNAs rather than from the one with the smallest uncapped p-value; its p-value (1) and significance call are unchanged.

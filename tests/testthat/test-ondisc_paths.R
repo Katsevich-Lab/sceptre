@@ -53,3 +53,22 @@ test_that("import_data can create ondisc-backed objects in a normalized director
     expect_true(methods::is(get_response_matrix(sceptre_object), "odm"))
     expect_true(methods::is(get_grna_matrix(sceptre_object), "odm"))
 })
+
+test_that("retired archive functions stop before accessing files", {
+    directory <- tempfile("archive")
+    expect_error(
+        read_ondisc_backed_sceptre_object(
+            file.path(directory, "sceptre_object.rds"),
+            file.path(directory, "response.odm"),
+            file.path(directory, "grna.odm")
+        ),
+        "cannot open legacy disk-backed sceptre objects.*converter.*H5MU",
+        class = "defunctError"
+    )
+    expect_error(
+        write_ondisc_backed_sceptre_object(NULL, directory),
+        "No files were written.*saving screens as H5MU files",
+        class = "defunctError"
+    )
+    expect_false(dir.exists(directory))
+})
