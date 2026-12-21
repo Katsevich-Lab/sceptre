@@ -26,7 +26,8 @@ test_that("run_calibration_check", {
     ) |>
         set_analysis_parameters(
             discovery_pairs = discovery_pairs,
-            control_group = "nt_cells"
+            control_group = "nt_cells",
+            seed = 4L
         ) |>
         assign_grnas(method = "thresholding", threshold = 5) |>
         run_qc(
@@ -280,7 +281,8 @@ test_that("run_calibration_check negative control pairs nt set with cellwise qc"
     ) |>
         set_analysis_parameters(
             discovery_pairs = discovery_pairs,
-            control_group = "nt_cells"
+            control_group = "nt_cells",
+            seed = 4L
         ) |>
         assign_grnas(method = "thresholding", threshold = 40)
 
@@ -396,7 +398,8 @@ test_that("run_power_check", {
         set_analysis_parameters(
             positive_control_pairs = positive_control_pairs,
             discovery_pairs = discovery_pairs,
-            control_group = "nt_cells"
+            control_group = "nt_cells",
+            seed = 4L
         ) |>
         assign_grnas(method = "thresholding", threshold = 40) |>
         run_qc(
@@ -494,7 +497,8 @@ test_that("discovery detects the planted effect and flags a pair that fails QC",
             # The two planted signals dominate total UMIs in t1 cells,
             # so adjusting for library size would absorb the treatment effect.
             formula_object = ~1,
-            control_group = "nt_cells"
+            control_group = "nt_cells",
+            seed = 4L
         ) |>
         assign_grnas(method = "thresholding", threshold = 40) |>
         # don't want to remove any cells for this one

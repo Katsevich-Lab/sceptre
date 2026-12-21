@@ -1,4 +1,4 @@
-test_that("the SCE API extends the frozen names and signatures", {
+test_that("the API adds screen storage, updateObject and the analysis seed", {
     snapshot <- reference_read_json(file.path(reference_folder, "api", "api.json"))
     frozen <- reference_decode(snapshot$observation)$value
     current <- consistency_case_api()$value
@@ -6,7 +6,9 @@ test_that("the SCE API extends the frozen names and signatures", {
         current$exports,
         sort(c(frozen$exports, "updateObject"), method = "radix")
     )
-    expect_identical(current$formals[frozen$exports], frozen$formals)
+    expected_formals <- frozen$formals
+    expected_formals$set_analysis_parameters$seed <- "NULL"
+    expect_identical(current$formals[frozen$exports], expected_formals)
     expect_identical(current$formals$updateObject, list(object = "", ... = "", verbose = "FALSE"))
     expect_identical(current$methods$print, frozen$methods$print)
     # Bioconductor imports register a two-argument plot generic. The local
@@ -17,8 +19,8 @@ test_that("the SCE API extends the frozen names and signatures", {
     )
     slots <- reference_decode(snapshot$internal[["value$internal"]])$slots
     old_screen_slots <- c("response_matrix", "grna_matrix", "covariate_data_frame")
-    expect_identical(
-        current$internal$slots,
-        c(data = "SingleCellExperiment", slots[!names(slots) %in% old_screen_slots])
-    )
+    expected <- c(data = "SingleCellExperiment", slots[!names(slots) %in% old_screen_slots])
+    after_alpha <- match("multiple_testing_alpha", names(expected))
+    expected <- append(expected, c(seed = "integer"), after = after_alpha)
+    expect_identical(current$internal$slots, expected)
 })

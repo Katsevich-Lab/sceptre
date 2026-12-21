@@ -59,9 +59,12 @@ restructuring that moves or redefines slots may set
 `SCEPTRE_FROZEN_WAIVE_INTERNAL=true`; the internal checks are then skipped,
 and the pull request must say so.
 
-The SCE migration checks the unchanged names and signatures against the
-released API snapshot and asserts the new `updateObject()` export and the new class
-layout in the R API test. The saved-object case opens its original RDS and
+The API test checks the released signatures and class layout with the
+`updateObject()` export, the single screen slot and the new `seed` argument
+and slot. The installed default for `seed` is `NULL`. For the recorded workflows
+only, the recorder uses 4 as the default because 0.99.1 always used 4.
+The comparisons expect the extra default argument and the seed in the
+printed and saved summaries. The saved-object case opens its original RDS and
 calls `updateObject()` before checking the original results.
 
 The Parse fixture has no barcodes. For the public `import_parse` comparison

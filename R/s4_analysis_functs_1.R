@@ -34,6 +34,13 @@
 #' options
 #' @param multiple_testing_alpha (optional; default `0.1`) a numeric specifying
 #' the nominal level of the multiple testing correction method
+#' @param seed A whole number from 0 through `.Machine$integer.max`. By default
+#'   (`NULL`), sceptre draws one seed from R's random number generator, so
+#'   calling `set.seed()` beforehand controls the draw. The analysis reuses
+#'   this seed for mixture starting values, negative control pairs, permutations
+#'   and conditional resampling. Use `print()` to see the seed and pass it
+#'   again to reproduce an analysis on the same platform. Use `seed = 4`
+#'   for comparisons with sceptre 0.99.1.
 #'
 #' @return an updated `sceptre_object` in which the analysis parameters have
 #' been set
@@ -81,7 +88,8 @@ set_analysis_parameters <- function(
     control_group = "default",
     resampling_mechanism = "default",
     multiple_testing_method = "BH",
-    multiple_testing_alpha = 0.1
+    multiple_testing_alpha = 0.1,
+    seed = NULL
 ) {
     # 0. verify that function called in correct order
     sceptre_object <- perform_status_check_and_update(
@@ -176,6 +184,7 @@ set_analysis_parameters <- function(
     sceptre_object@B1 <- B1
     sceptre_object@B2 <- B2
     sceptre_object@B3 <- B3
+    sceptre_object@seed <- resolve_seed(seed)
     sceptre_object@multiple_testing_alpha <- multiple_testing_alpha
     sceptre_object@multiple_testing_method <- multiple_testing_method
     sceptre_object@grna_integration_strategy <- grna_integration_strategy

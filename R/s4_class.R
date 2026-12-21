@@ -62,6 +62,7 @@ setClass(
         grna_assignment_method = "character",
         grna_assignment_hyperparameters = "list",
         multiple_testing_alpha = "numeric",
+        seed = "integer",
         multiple_testing_method = "character",
         cell_removal_metrics = "integer",
         cellwise_qc_thresholds = "list",
@@ -249,6 +250,10 @@ upgrade_sceptre_object <- function(object) {
     state_slots <- intersect(names(saved), methods::slotNames(upgraded))
     for (slot_name in state_slots) {
         methods::slot(upgraded, slot_name, check = FALSE) <- saved[[slot_name]]
+    }
+    # Released versions used seed 4 for every configured analysis.
+    if (isTRUE(upgraded@functs_called["set_analysis_parameters"])) {
+        upgraded@seed <- 4L
     }
     upgraded@data <- new_screen(response[[1L]], guide[[1L]], covariates)
     upgraded

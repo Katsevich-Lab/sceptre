@@ -278,7 +278,8 @@ run_crt_in_memory_v2 <- function(
     parallel,
     n_processors,
     log_dir,
-    analysis_type
+    analysis_type,
+    seed
 ) {
     # 0. define several variables
     subset_to_nt_cells <- calibration_check && !control_group_complement
@@ -451,7 +452,8 @@ run_crt_in_memory_v2 <- function(
                     all_nt_idxs,
                     response_matrix,
                     side_code,
-                    cells_in_use
+                    cells_in_use,
+                    seed
                 )
             } else {
                 curr_response_result <- discovery_ntcells_crt(
@@ -467,7 +469,8 @@ run_crt_in_memory_v2 <- function(
                     all_nt_idxs,
                     response_matrix,
                     side_code,
-                    cells_in_use
+                    cells_in_use,
+                    seed
                 )
             }
             result_out_list[[grna_group_idx]] <- construct_data_frame_v2(
