@@ -428,7 +428,7 @@ test_that("run_power_check", {
     )
 })
 
-test_that("run_discovery_analysis", {
+test_that("discovery detects the planted effect and flags a pair that fails QC", {
     grna_target_data_frame <- data.frame(
         grna_id = c("id1", "id2", "id3", "nt1", "nt2"),
         grna_target = c("t1", "t2", "t3", "non-targeting", "non-targeting"),
@@ -469,7 +469,7 @@ test_that("run_discovery_analysis", {
         `rownames<-`(c("t1", "t2", "t3", paste0("response_", 4:num_responses)))
 
     response_matrix["t1", cells_expressing_t1] <- 100 # should be highly significant
-
+    response_matrix["response_4", cells_expressing_t1] <- 100 # discovery pair
     response_matrix["t2", ] <- 100 # should not be significant at all
 
     positive_control_pairs <- data.frame(
@@ -491,6 +491,9 @@ test_that("run_discovery_analysis", {
         set_analysis_parameters(
             positive_control_pairs = positive_control_pairs,
             discovery_pairs = discovery_pairs,
+            # The two planted signals dominate total UMIs in t1 cells,
+            # so adjusting for library size would absorb the treatment effect.
+            formula_object = ~1,
             control_group = "nt_cells"
         ) |>
         assign_grnas(method = "thresholding", threshold = 40) |>

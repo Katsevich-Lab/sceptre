@@ -1,4 +1,9 @@
-# sceptre (development version)
+# sceptre development version
+
+-   `sceptre_object` stores the input matrices and cell covariates in a `SingleCellExperiment`. The existing getters remain available.
+-   `get_response_matrix()` and `get_grna_matrix()` return the same column names for in-memory counts. When no input supplies cell IDs, sceptre assigns `"cell_1"`, `"cell_2"`, ... in column order.
+-   Use `sceptre::updateObject()` to upgrade a supported older object with both count matrices in memory.
+-   `read_ondisc_backed_sceptre_object()` and `write_ondisc_backed_sceptre_object()` now stop with an error. Before the next release, we plan to support converting legacy disk-backed sceptre objects to H5MU files and saving new screens directly in that format.
 
 -   `import_data()` now combines repeated (row, column) entries of a triplet-form response or gRNA matrix as the Matrix package does: the values of a `dgTMatrix` are summed, and an `lgTMatrix` entry is `TRUE` if any repeat is `TRUE`. Previously the repeats were kept as separate entries, which gave an invalid matrix, and the analysis could use only one of them.
 

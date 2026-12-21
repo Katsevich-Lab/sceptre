@@ -104,8 +104,11 @@ test_that("Cell Ranger barcode files remain optional", {
         grna_target_data_frame = inputs$grna_target_data_frame
     ))
 
-    expect_null(colnames(get_response_matrix(sceptre_object)))
-    expect_null(colnames(get_grna_matrix(sceptre_object)))
+    response <- get_response_matrix(sceptre_object)
+    cell_ids <- paste0("cell_", seq_len(ncol(response)))
+    expect_identical(colnames(response), cell_ids)
+    expect_identical(colnames(get_grna_matrix(sceptre_object)), cell_ids)
+    expect_identical(rownames(get_cell_covariates(sceptre_object)), cell_ids)
 })
 
 
@@ -279,4 +282,88 @@ test_that("Cell Ranger barcode counts must match matrix cell counts", {
         "contains 1 barcode, but its matrix contains 242 cells",
         fixed = TRUE
     )
+})
+
+test_that("a supplied cell axis is shared by both assays and the covariates", {
+    data(lowmoi_example_data)
+    inputs <- lowmoi_example_data
+    response <- inputs$response_matrix
+    guides <- inputs$grna_matrix
+
+    # Reverse the example IDs to make their order easy to distinguish.
+    cell_ids <- rev(colnames(response))
+
+    # Leave response columns unnamed. In each iteration, only the guide
+    # matrix or the covariate table supplies cell IDs.
+    colnames(response) <- NULL
+    for (named_input in c("guides", "covariates")) {
+        covariates <- inputs$extra_covariates
+        colnames(guides) <- if (named_input == "guides") cell_ids else NULL
+        rownames(covariates) <- if (named_input == "covariates") cell_ids else NULL
+        object <- import_data(
+            response, guides, inputs$grna_target_data_frame,
+            moi = "low", extra_covariates = covariates
+        )
+        expect_s4_class(object@data, "SingleCellExperiment")
+        expect_identical(SingleCellExperiment::altExpNames(object@data), "grna")
+        expect_true(methods::validObject(object))
+
+        # All three getters must return the supplied cell IDs in order.
+        expect_identical(colnames(get_response_matrix(object)), cell_ids)
+        expect_identical(colnames(get_grna_matrix(object)), cell_ids)
+        expect_identical(rownames(get_cell_covariates(object)), cell_ids)
+    }
+})
+
+test_that("only automatic row numbers give way to generated cell IDs", {
+    data(lowmoi_example_data)
+    response <- lowmoi_example_data$response_matrix
+    guides <- lowmoi_example_data$grna_matrix
+    colnames(response) <- colnames(guides) <- NULL
+    covariates <- lowmoi_example_data$extra_covariates
+    numbers <- as.character(seq_len(ncol(response)))
+
+    # Both tables display 1, 2, ... Only the second supplies cell IDs.
+    for (ids in list(NULL, numbers)) {
+        rownames(covariates) <- ids
+        expected <- if (is.null(ids)) paste0("cell_", numbers) else ids
+        for (backed in c(FALSE, TRUE)) {
+            if (backed && !requireNamespace("ondisc", quietly = TRUE)) next
+            object <- import_data(
+                response, guides, lowmoi_example_data$grna_target_data_frame,
+                moi = "low", extra_covariates = covariates, use_ondisc = backed,
+                directory_to_write = tempfile()
+            )
+            expect_identical(rownames(get_cell_covariates(object)), expected)
+            if (!backed) {
+                expect_identical(colnames(get_response_matrix(object)), expected)
+                expect_identical(colnames(get_grna_matrix(object)), expected)
+            }
+        }
+    }
+})
+
+test_that("explicit sequential cell IDs are checked before computing covariates", {
+    data(lowmoi_example_data)
+    inputs <- lowmoi_example_data
+    covariates <- inputs$extra_covariates
+
+    # Explicitly supply IDs that look like R's automatic row numbers
+    # but deliberately conflict with the response matrix cell IDs.
+    rownames(covariates) <- as.character(seq_len(nrow(covariates)))
+
+    # Both in-memory and on-disk imports must reject the mismatch before
+    # computing covariates can replace the row names with response matrix IDs.
+    for (backed in c(FALSE, TRUE)) {
+        expect_error(
+            import_data(
+                inputs$response_matrix, inputs$grna_matrix,
+                inputs$grna_target_data_frame, moi = "low",
+                extra_covariates = covariates, use_ondisc = backed,
+                directory_to_write = tempfile()
+            ),
+            "provided cell barcodes in the `response_matrix` and `extra_covariates`",
+            fixed = TRUE
+        )
+    }
 })
