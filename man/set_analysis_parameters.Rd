@@ -63,8 +63,10 @@ the nominal level of the multiple testing correction method}
 calling \code{set.seed()} beforehand controls the draw. The analysis reuses
 this seed for mixture starting values, negative control pairs, permutations
 and conditional resampling. Use \code{print()} to see the seed and pass it
-again to reproduce an analysis on the same platform. Use \code{seed = 4}
-for comparisons with sceptre 0.99.1.}
+again to reproduce an analysis on the same platform. For comparisons
+with sceptre 0.99.1, use \code{seed = 4}. Mixture starting values now use
+Mersenne Twister, so they can differ from those in a 0.99.1 run that
+used a different R generator.}
 }
 \value{
 an updated \code{sceptre_object} in which the analysis parameters have

@@ -39,8 +39,10 @@
 #'   calling `set.seed()` beforehand controls the draw. The analysis reuses
 #'   this seed for mixture starting values, negative control pairs, permutations
 #'   and conditional resampling. Use `print()` to see the seed and pass it
-#'   again to reproduce an analysis on the same platform. Use `seed = 4`
-#'   for comparisons with sceptre 0.99.1.
+#'   again to reproduce an analysis on the same platform. For comparisons
+#'   with sceptre 0.99.1, use `seed = 4`. Mixture starting values now use
+#'   Mersenne Twister, so they can differ from those in a 0.99.1 run that
+#'   used a different R generator.
 #'
 #' @return an updated `sceptre_object` in which the analysis parameters have
 #' been set

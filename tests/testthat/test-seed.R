@@ -123,3 +123,35 @@ test_that("mixture starting values depend on the analysis seed, not the caller's
         get_random_starting_guesses(seed = 38L)
     ))
 })
+
+test_that("permutations and CRT draws use the analysis seed", {
+    inputs <- refactor_make_inputs()
+    screen <- refactor_import(inputs, refactor_case_definitions()$high_complement_crt)
+    pairs <- inputs$discovery_pairs[1L, , drop = FALSE]
+
+    # Compare the resampled statistics for one pair. Different draws can
+    # give the same p-value, especially when few of them are extreme.
+    draw <- function(mechanism, seed) {
+        fit <- screen |>
+            set_analysis_parameters(
+                discovery_pairs = pairs,
+                formula_object = ~ batch + z,
+                resampling_mechanism = mechanism,
+                seed = seed
+            ) |>
+            assign_grnas(method = "thresholding", threshold = 40, print_progress = FALSE) |>
+            run_qc(response_n_umis_range = c(0, 1), response_n_nonzero_range = c(0, 1)) |>
+            run_discovery_analysis(output_amount = 3L, print_progress = FALSE)
+        result <- as.data.frame(fit@discovery_result)
+        unlist(result[startsWith(names(result), "z_null_")], use.names = FALSE)
+    }
+
+    for (mechanism in c("permutations", "crt")) {
+        first <- suppressMessages(draw(mechanism, 37L))
+        replay <- suppressMessages(draw(mechanism, 37L))
+        other <- suppressMessages(draw(mechanism, 38L))
+        expect_true(any(is.finite(first)))
+        expect_identical(replay, first)
+        expect_false(identical(other, first))
+    }
+})

@@ -313,10 +313,13 @@ grouping strategy.
     responses paired to that element. In our analysis we use the default "union"
     strategy.
 
-We pass `seed = 4` to `set_analysis_parameters()` to reproduce the random
-draws used by sceptre 0.99.1 on the same platform. The seed controls the
-starting values for mixture assignment, the choice of negative control
-pairs and the resampling draws.
+We pass `seed = 4` to `set_analysis_parameters()` because sceptre 0.99.1
+always used 4. The seed controls the starting values for mixture assignment,
+the choice of negative control pairs and the resampling draws.
+
+For mixture assignment, sceptre now uses R's default random number generator,
+Mersenne Twister, to draw starting values. If you used a different generator
+with sceptre 0.99.1, the starting values can differ even with `seed = 4`.
 
 If you omit `seed`, sceptre draws one from R's random number generator.
 You can control that draw with `set.seed()`. To repeat an analysis,
