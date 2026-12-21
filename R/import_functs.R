@@ -20,12 +20,16 @@
 #' `"dgRMatrix"`, or `"dgTMatrix"`. The row names of the matrix should give the
 #' gRNA IDs. The column names, when supplied, should give the cell IDs.
 #' @param grna_target_data_frame a data frame containing columns `grna_id` and
-#' `grna_target` mapping each individual gRNA to its target. Non-targeting gRNAs
+#' `grna_target` mapping each gRNA to its target. Use one row per gRNA. Non-targeting gRNAs
 #' should be assigned a label of "non-targeting". Optionally,
 #' `grna_target_data_frame` can contain columns `chr`, `start`, and `end`,
-#' giving the chromosome, start coordinate, and end coordiante, respectively, of
+#' giving the chromosome, start coordinate, and end coordinate, respectively, of
 #' each gRNA. Additionally, `grna_target_data_frame` can contain the column
 #' `vector_id` specifying the vector to which a given gRNA belongs.
+#' All guides on one vector must share a target and chromosome. When
+#' combining guides, sceptre keeps one row per vector with the target
+#' span from the smallest `start` to the largest `end`. Guide-specific
+#' annotations do not appear in the vector table.
 #' @param moi a string indicating the MOI of the dataset, either "low" or
 #' "high".
 #' @param extra_covariates (optional) a data frame containing extra covariates
@@ -112,7 +116,7 @@ import_data_memory <- function(
     extra_covariates,
     response_names
 ) {
-    #  perform initial check
+    check_grna_ids_unique(grna_target_data_frame)
     check_import_data_inputs(
         response_matrix,
         grna_matrix,
@@ -160,7 +164,7 @@ import_data_use_ondisc <- function(
     response_names,
     directory_to_write
 ) {
-    #  perform initial check
+    check_grna_ids_unique(grna_target_data_frame)
     check_import_data_inputs(
         response_matrix,
         grna_matrix,
@@ -250,12 +254,16 @@ import_data_use_ondisc <- function(
 #' @param moi a string indicating the MOI of the dataset, either "low" or
 #' "high".
 #' @param grna_target_data_frame a data frame containing columns `grna_id` and
-#' `grna_target` mapping each individual gRNA to its target. Non-targeting gRNAs
+#' `grna_target` mapping each gRNA to its target. Use one row per gRNA. Non-targeting gRNAs
 #' should be assigned a label of "non-targeting". Optionally,
 #' `grna_target_data_frame` can contain columns `chr`, `start`, and `end`,
-#' giving the chromosome, start coordinate, and end coordiante, respectively, of
+#' giving the chromosome, start coordinate, and end coordinate, respectively, of
 #' each gRNA. Additionally, `grna_target_data_frame` can contain the column
 #' `vector_id` specifying the vector to which a given gRNA belongs.
+#' All guides on one vector must share a target and chromosome. When
+#' combining guides, sceptre keeps one row per vector with the target
+#' span from the smallest `start` to the largest `end`. Guide-specific
+#' annotations do not appear in the vector table.
 #' @param extra_covariates (optional) a data frame containing extra covariates
 #' (e.g., batch, biological replicate) beyond those that `sceptre` can compute.
 #' If row names are supplied and cell barcodes are retained, the row names must
@@ -596,11 +604,15 @@ import_data_from_cellranger_use_ondisc <- function(
     extra_covariates,
     directory_to_write
 ) {
-    # 0. check that directory_to_write has been supplied
-    directory_to_write <- prepare_directory_to_write(directory_to_write)
-
-    # 1. call the corresponding ondisc function
+    # Validate the guide rows before ondisc sums counts and writes files.
+    check_grna_ids_unique(grna_target_data_frame)
     vector_supplied <- "vector_id" %in% colnames(grna_target_data_frame)
+    if (vector_supplied) {
+        vector_targets <- collapse_grna_target_data_frame(grna_target_data_frame)
+    }
+
+    # ondisc needs the original guide rows to build the vector count matrix.
+    directory_to_write <- prepare_directory_to_write(directory_to_write)
     out <- ondisc::create_odm_from_cellranger(
         directories_to_load = directories,
         directory_to_write = directory_to_write,
@@ -612,11 +624,8 @@ import_data_from_cellranger_use_ondisc <- function(
         }
     )
 
-    # 1.5. update grna_target_data_frame, if vector supplied
     if (vector_supplied) {
-        grna_target_data_frame <- collapse_grna_target_data_frame(
-            grna_target_data_frame
-        )
+        grna_target_data_frame <- vector_targets
     }
 
     # 2. check data imports
@@ -687,12 +696,16 @@ import_data_from_cellranger_use_ondisc <- function(
 #' @param moi a string indicating the MOI of the dataset, either "low" or
 #' "high".
 #' @param grna_target_data_frame a data frame containing columns `grna_id` and
-#' `grna_target` mapping each individual gRNA to its target. Non-targeting gRNAs
+#' `grna_target` mapping each gRNA to its target. Use one row per gRNA. Non-targeting gRNAs
 #' should be assigned a label of "non-targeting". Optionally,
 #' `grna_target_data_frame` can contain columns `chr`, `start`, and `end`,
-#' giving the chromosome, start coordinate, and end coordiante, respectively, of
+#' giving the chromosome, start coordinate, and end coordinate, respectively, of
 #' each gRNA. Additionally, `grna_target_data_frame` can contain the column
 #' `vector_id` specifying the vector to which a given gRNA belongs.
+#' All guides on one vector must share a target and chromosome. When
+#' combining guides, sceptre keeps one row per vector with the target
+#' span from the smallest `start` to the largest `end`. Guide-specific
+#' annotations do not appear in the vector table.
 #' @param extra_covariates (optional) a data frame containing extra covariates
 #' (e.g., batch, biological replicate) beyond those that `sceptre` can compute.
 #'
@@ -930,21 +943,35 @@ process_covariates_and_matrices <- function(
 }
 
 
+# Match the order of the vector counts. Guide-specific annotations would
+# otherwise give a vector multiple rows when we join it to response pairs.
 collapse_grna_target_data_frame <- function(grna_target_data_frame) {
-    vector_nested_within_target <- (grna_target_data_frame |>
-        dplyr::group_by(vector_id) |>
-        dplyr::summarize(n_distinct_targets = length(unique(grna_target))) |>
-        dplyr::pull(n_distinct_targets) ==
-        1) |>
-        all()
-    if (!vector_nested_within_target) {
+    guides <- grna_target_data_frame
+    targets <- dplyr::distinct(guides, vector_id, grna_target)
+    if (anyDuplicated(targets$vector_id)) {
         stop("`vector_id` must be nested within `grna_target`.")
     }
 
-    grna_target_data_frame |>
-        dplyr::select(-grna_id) |>
-        dplyr::rename(grna_id = vector_id) |>
-        dplyr::distinct()
+    # construct_cis_pairs() uses one interval per vector. An interval cannot
+    # span chromosomes, even if the guides share the same target name.
+    if ("chr" %in% names(guides)) {
+        locations <- dplyr::distinct(guides, vector_id, chr)
+        if (anyDuplicated(locations$vector_id)) {
+            stop("All guides on a vector must have targets on the same chromosome.")
+        }
+        targets$chr <- locations$chr
+    }
+    if (all(c("start", "end") %in% names(guides))) {
+        index <- match(guides$vector_id, targets$vector_id)
+        targets$start <- as.vector(tapply(guides$start, index, min))
+        targets$end <- as.vector(tapply(guides$end, index, max))
+    }
+
+    # Keep the original column order and use the vector as the analysis ID.
+    fields <- intersect(names(guides), names(targets))
+    targets |>
+        dplyr::select(dplyr::all_of(fields)) |>
+        dplyr::rename(grna_id = vector_id)
 }
 
 

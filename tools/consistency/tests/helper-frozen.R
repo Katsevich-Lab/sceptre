@@ -108,6 +108,16 @@ platform_differences <- list(
 check_cases <- function(group) {
     cases <- consistency_cases()
     for (name in names(cases)[vapply(cases, `[[`, "", "group") == group]) {
+        # The recorded mapping lists g1 twice. Import now stops before
+        # producing the inflated counts saved in the 0.99.1 reference.
+        if (name == "import_matrix_vector") {
+            test_that("vector import rejects the repeated g1 mapping", {
+                result <- consistency_case_import_matrix_vector()
+                expect_match(result$error, "Repeated IDs: g1", fixed = TRUE)
+                expect_null(result$value)
+            })
+            next
+        }
         local({
             case_name <- name
             differences <- reference_check_case(

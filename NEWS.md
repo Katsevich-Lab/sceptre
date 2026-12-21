@@ -1,5 +1,7 @@
 # sceptre development version
 
+-   The import functions now reject repeated `grna_id` values in `grna_target_data_frame`. Repeated rows could inflate vector counts. When guides on one vector have different annotations, sceptre now tests each vector-response pair once and uses the full target span for cis pairs.
+
 -   `sceptre_object` stores the input matrices and cell covariates in a `SingleCellExperiment`. The existing getters remain available.
 -   `get_response_matrix()` and `get_grna_matrix()` return the same column names for in-memory counts. When no input supplies cell IDs, sceptre assigns `"cell_1"`, `"cell_2"`, ... in column order.
 -   Use `sceptre::updateObject()` to upgrade a supported older object with both count matrices in memory.

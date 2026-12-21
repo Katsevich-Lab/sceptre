@@ -1,3 +1,17 @@
+# A second row for the same guide would add its counts twice to the vector.
+check_grna_ids_unique <- function(grna_target_data_frame) {
+    grna_ids <- grna_target_data_frame[["grna_id"]]
+    repeated_grna_ids <- unique(grna_ids[duplicated(grna_ids)])
+    if (length(repeated_grna_ids) > 0L) {
+        stop(
+            "Each `grna_id` must appear only once in `grna_target_data_frame`. ",
+            "Repeated IDs: ",
+            paste0(repeated_grna_ids, collapse = ", ")
+        )
+    }
+}
+
+
 check_import_data_inputs <- function(
     response_matrix,
     grna_matrix,

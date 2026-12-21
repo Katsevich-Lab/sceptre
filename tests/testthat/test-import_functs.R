@@ -367,3 +367,64 @@ test_that("explicit sequential cell IDs are checked before computing covariates"
         )
     }
 })
+
+test_that("Cell Ranger import gives each vector one row spanning its gRNAs", {
+    inputs <- get_cellranger_test_inputs()
+    targets <- inputs$grna_target_data_frame
+    # Keep each non-targeting guide separate and group the rest by target.
+    targets$vector_id <- ifelse(
+        targets$grna_target == "non-targeting",
+        targets$grna_id,
+        paste0(targets$grna_target, "_v1")
+    )
+    repeated <- rbind(targets, targets[1L, ])
+    modes <- if (requireNamespace("ondisc", quietly = TRUE)) {
+        c(FALSE, TRUE)
+    } else {
+        FALSE
+    }
+    for (use_ondisc in modes) {
+        import <- function(grna_target_data_frame) {
+            suppressMessages(import_data_from_cellranger(
+                directories = inputs$directories,
+                moi = "high",
+                grna_target_data_frame = grna_target_data_frame,
+                use_ondisc = use_ondisc,
+                directory_to_write = if (use_ondisc) {
+                    withr::local_tempdir(.local_envir = parent.frame(2L))
+                }
+            ))
+        }
+        object <- import(targets)
+        vectors <- object@grna_target_data_frame
+        expect_identical(vectors$grna_id, unique(targets$vector_id))
+        expect_identical(
+            vectors$start,
+            as.vector(tapply(targets$start, targets$vector_id, min)[
+                vectors$grna_id
+            ])
+        )
+        expect_identical(
+            vectors$end,
+            as.vector(tapply(targets$end, targets$vector_id, max)[
+                vectors$grna_id
+            ])
+        )
+        # Singleton integration should test each pair just once.
+        object <- set_analysis_parameters(
+            object,
+            discovery_pairs = data.frame(
+                grna_target = vectors$grna_target[1:2],
+                response_id = rownames(get_response_matrix(object))[1:2]
+            ),
+            grna_integration_strategy = "singleton",
+            resampling_mechanism = "permutations"
+        )
+        expect_identical(nrow(object@discovery_pairs), 2L)
+        expect_error(
+            import(repeated),
+            paste("Repeated IDs:", targets$grna_id[1L]),
+            fixed = TRUE
+        )
+    }
+})

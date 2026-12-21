@@ -71,6 +71,11 @@ only those labels in the expected post-import state and final observation.
 The comparator still checks the counts and internal state. The helper leaves
 the actual output and pinned 0.99.1 files untouched.
 
+The `import_matrix_vector` input lists guide `g1` twice in the target table.
+The test checks that import rejects this mapping and identifies `g1`.
+The package tests use a valid mapping to check vector counts, including
+repeated entries at the same matrix coordinate.
+
 ## Platforms
 
 The tolerance is `SCEPTRE_FROZEN_TOLERANCE`, 1e-8 by default. CI runs macOS
