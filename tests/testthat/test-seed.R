@@ -26,6 +26,9 @@ seed_test_analysis <- function(object) {
 
 test_that("the seed is checked, recorded and printed", {
     object <- seed_test_object()
+    for (seed in c(0L, .Machine$integer.max)) {
+        expect_identical(set_analysis_parameters(object, seed = seed)@seed, seed)
+    }
     for (bad in list(-1, 1.5, NA, c(1, 2), "4", .Machine$integer.max + 1)) {
         expect_error(
             set_analysis_parameters(object, seed = bad),
@@ -102,4 +105,21 @@ test_that("the printed seed reproduces a run independently of R's RNG state", {
     # A fixed internal seed would also pass the replay check.
     other <- run(37L)
     expect_false(identical(first@negative_control_pairs, other@negative_control_pairs))
+})
+
+test_that("mixture starting values depend on the analysis seed, not the caller's generator", {
+    draw <- function(kind) {
+        withr::with_seed(11, {
+            before <- .Random.seed
+            guesses <- get_random_starting_guesses(seed = 37L)
+            expect_identical(.Random.seed, before)
+            expect_identical(RNGkind()[1L], kind)
+            guesses
+        }, .rng_kind = kind)
+    }
+    expect_identical(draw("Mersenne-Twister"), draw("L'Ecuyer-CMRG"))
+    expect_false(identical(
+        get_random_starting_guesses(seed = 37L),
+        get_random_starting_guesses(seed = 38L)
+    ))
 })

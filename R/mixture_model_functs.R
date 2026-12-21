@@ -193,7 +193,9 @@ get_random_starting_guesses <- function(
     g_pert_guess_range = c(10, 5000),
     seed
 ) {
-    withr::with_seed(seed, {
+    # A saved seed must give the same starting values even if the caller
+    # switched generators. Use R's default generator just for these draws.
+    withr::with_seed(seed, .rng_kind = "Mersenne-Twister", code = {
         pi_guesses <- stats::runif(
             n = n_em_rep,
             min = pi_guess_range[1],

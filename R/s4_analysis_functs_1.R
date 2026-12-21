@@ -514,13 +514,18 @@ run_qc_pt_1 <- function(
         )
     }
 
-    # 6. determine whether to reset response precomputation
-    if (!identical(current_cells_in_use, sceptre_object@cells_in_use)) {
+    # 6. Reindex assignments after QC. With a different seed, mixture
+    # assignment can change which retained cells carry non-targeting guides.
+    previous_controls <- sceptre_object@grna_assignments$all_nt_idxs
+    sceptre_object <- update_grna_assignments_given_qc(sceptre_object)
+
+    # 7. Calibration with non-targeting controls fits responses on those
+    # cells alone. Reuse fits only if the cells used for fitting agree.
+    same_cells <- identical(current_cells_in_use, sceptre_object@cells_in_use)
+    same_controls <- identical(previous_controls, sceptre_object@grna_assignments$all_nt_idxs)
+    if (!same_cells || !same_controls) {
         sceptre_object@response_precomputations <- list()
     }
-
-    # 7. update the grna assignments given the cellwise qc
-    sceptre_object <- update_grna_assignments_given_qc(sceptre_object)
     return(sceptre_object)
 }
 
