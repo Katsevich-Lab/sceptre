@@ -146,14 +146,10 @@ test_that("seeded internal helpers preserve the caller's RNG state", {
     response_ids <- paste0("response_", seq_len(12))
     set.seed(101)
     seed_before <- .Random.seed
-    partitioned_response_ids <- partition_response_ids(
-        response_ids = response_ids,
-        parallel = TRUE,
-        n_processors = 3
-    )
+    partitioned_response_ids <- partition_ids(response_ids, workers = 3L)
     expect_equal(.Random.seed, seed_before)
     expect_length(partitioned_response_ids, 3)
-    expect_setequal(unlist(partitioned_response_ids), response_ids)
+    expect_identical(unlist(partitioned_response_ids), response_ids)
 
     set.seed(102)
     seed_before <- .Random.seed

@@ -1,8 +1,4 @@
-# Exercise the parallel = TRUE code path on platforms where it is supported
-# (Mac fork-based parallelism). Skipped on Windows because
-# check_parallel_supported() refuses parallel = TRUE there. CI catches
-# regressions that silently break parallel execution on macOS / Linux.
-
+# Keep the original named and positional calls working on macOS and Linux.
 test_that("full pipeline runs end-to-end with parallel = TRUE", {
     skip_on_os("windows")
 
@@ -80,7 +76,7 @@ test_that("assign_grnas mixture method runs with parallel = TRUE", {
             discovery_pairs = discovery_pairs,
             positive_control_pairs = positive_control_pairs
         ) |>
-        assign_grnas(method = "mixture", parallel = TRUE, n_processors = 2)
+        assign_grnas("mixture", TRUE, TRUE, 2, tempdir())
     expect_true(scep@functs_called[["assign_grnas"]])
     expect_true(length(scep@initial_grna_assignment_list) > 0)
 })

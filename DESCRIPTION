@@ -31,6 +31,7 @@ SystemRequirements: zlib
 biocViews: CRISPR, SingleCell, DifferentialExpression, GeneRegulation, DataImport, GeneTarget
 Imports:
     BiocGenerics,
+    BiocParallel (>= 1.32.6),
     cowplot,
     crayon,
     data.table,
@@ -46,7 +47,6 @@ Imports:
     SummarizedExperiment,
     tibble,
     purrr,
-    parallel,
     parallelly (>= 1.23.0),
     utils,
     withr (>= 2.5.0)

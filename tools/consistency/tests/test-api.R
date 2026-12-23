@@ -1,4 +1,4 @@
-test_that("the API adds screen storage, updateObject and the analysis seed", {
+test_that("the API adds screen storage, updateObject, seed and BPPARAM", {
     snapshot <- reference_read_json(file.path(reference_folder, "api", "api.json"))
     frozen <- reference_decode(snapshot$observation)$value
     current <- consistency_case_api()$value
@@ -8,6 +8,9 @@ test_that("the API adds screen storage, updateObject and the analysis seed", {
     )
     expected_formals <- frozen$formals
     expected_formals$set_analysis_parameters$seed <- "NULL"
+    for (name in worker_functions) {
+        expected_formals[[name]]$BPPARAM <- "NULL"
+    }
     expect_identical(current$formals[frozen$exports], expected_formals)
     expect_identical(current$formals$updateObject, list(object = "", ... = "", verbose = "FALSE"))
     expect_identical(current$methods$print, frozen$methods$print)

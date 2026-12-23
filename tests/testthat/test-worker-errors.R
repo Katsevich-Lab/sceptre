@@ -1,5 +1,5 @@
 test_that("worker result checks report the original error and missing replies", {
-    failed <- try(stop("Cannot read response gene_X"), silent = TRUE)
+    failed <- simpleError("Cannot read response gene_X")
     expect_error(
         check_worker_results(list(list(result = 1), failed)),
         "Parallel worker 2 failed: Cannot read response gene_X",
@@ -131,7 +131,7 @@ test_that("a parallel worker that exits without replying cannot drop results", {
             n_processors = 2,
             print_progress = FALSE
         ))),
-        "Parallel worker [12] returned no result"
+        "worker may have exited unexpectedly|returned no result"
     )
 })
 

@@ -1,4 +1,4 @@
-test_that("parallel mode is rejected on Windows", {
+test_that("the legacy fork option is rejected on Windows", {
     expect_error(
         check_parallel_supported(TRUE, os_type = "windows"),
         "`parallel = TRUE` is not supported on Windows",

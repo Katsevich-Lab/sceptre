@@ -10,7 +10,8 @@ run_power_check(
   print_progress = TRUE,
   parallel = FALSE,
   n_processors = "auto",
-  log_dir = tempdir()
+  log_dir = tempdir(),
+  BPPARAM = NULL
 )
 }
 \arguments{
@@ -23,17 +24,25 @@ amount of information and \code{3} the most.}
 \item{print_progress}{(optional; default \code{TRUE}) a logical indicating whether
 to print progress updates}
 
-\item{parallel}{(optional; default \code{FALSE}) a logical indicating whether to
-run the function in parallel. \code{parallel = TRUE} is recommended only on Mac;
-it is not supported on Windows and may behave unreliably on Linux clusters.}
+\item{parallel}{For compatibility, \code{TRUE} requests forked workers on Linux
+or macOS. Use either \code{parallel = TRUE} or \code{BPPARAM}.}
 
-\item{n_processors}{(optional; default \code{"auto"}) an integer specifying the
-number of processors to use if \code{parallel} is set to \code{TRUE}. The default,
-\code{"auto"}, uses half the physical cores. The fraction may be tuned via the
-\code{parallelly.availableCores.fraction} R option.}
+\item{n_processors}{Number of forked workers (at least two) when
+\code{parallel = TRUE}. The default \code{"auto"} uses half the available physical
+cores, rounded down, with a minimum of one. Set the fraction with the
+\code{parallelly.availableCores.fraction} option.}
 
-\item{log_dir}{(optional; default \code{tempdir()}) a string indicating the
-directory in which to write the log files (ignored if \code{parallel = FALSE})}
+\item{log_dir}{Parent directory for \verb{sceptre_logs/}, where parallel
+workers write progress updates when \code{print_progress = TRUE}.}
+
+\item{BPPARAM}{A BiocParallel backend. By default (\code{NULL}), sceptre runs
+serially. Use \code{BiocParallel::SerialParam()} for serial execution,
+\code{BiocParallel::MulticoreParam(2)} for two forked workers on Linux or macOS,
+or \code{BiocParallel::SnowParam(2)} for two socket workers on any platform.
+Set the analysis seed in \code{set_analysis_parameters()}. Socket workers
+need the installed package and enough memory for their own copies of
+the data and permutation draws. For disk-backed screens, workers must
+have access to the count files at the same paths.}
 }
 \value{
 an updated \code{sceptre_object} in which the power check has been carried

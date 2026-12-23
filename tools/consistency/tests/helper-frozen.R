@@ -78,17 +78,24 @@ expected_parse_import <- function(expected) {
     expected
 }
 
+worker_functions <- c(
+    "assign_grnas", "run_calibration_check", "run_power_check", "run_discovery_analysis"
+)
+
 compare_frozen_case <- reference_compare_case
 reference_compare_case <- function(actual, expected, tolerance, part) {
     if (identical(part, "public") && identical(expected$case, "import_parse")) {
         expected <- expected_parse_import(expected)
     }
-    # The recorder lists every omitted argument, including the new seed.
+    # The recorder lists every omitted argument, including seed and BPPARAM.
     if (identical(part, "public")) {
         for (i in seq_along(expected$calls)) {
-            if (identical(expected$calls[[i]][["function"]], "set_analysis_parameters")) {
-                defaults <- expected$calls[[i]]$defaults_used
+            name <- expected$calls[[i]][["function"]]
+            defaults <- expected$calls[[i]]$defaults_used
+            if (identical(name, "set_analysis_parameters")) {
                 expected$calls[[i]]$defaults_used <- c(defaults, list("seed"))
+            } else if (name %in% worker_functions) {
+                expected$calls[[i]]$defaults_used <- c(defaults, list("BPPARAM"))
             }
         }
     }
