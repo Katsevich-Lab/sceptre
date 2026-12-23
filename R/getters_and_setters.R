@@ -10,11 +10,12 @@
 #' `get_response_matrix()` returns the response matrix contained within a
 #' `sceptre_object`.
 #'
-#' `get_grna_matrix()` returns the gRNA matrix contained within a
-#' `sceptre_object`.
+#' `get_grna_matrix()` returns the imported gRNA counts. When you supply
+#' `vector_id`, each row still represents an individual guide after analysis.
 #'
-#' `get_cell_covariates()` returns the cell covariate data frame contained
-#' within a `sceptre_object`.
+#' `get_cell_covariates()` returns the screen's cell covariates. Guide totals
+#' include unmapped guides. See [set_analysis_parameters()] for how formulas
+#' use these covariates in a vector analysis.
 #'
 #' In-memory count matrices use the screen's shared cell IDs as column
 #' names. Legacy ondisc matrices retain their stored names.
@@ -97,7 +98,8 @@ get_screen_counts <- function(experiment) {
 #' whether to return the gRNA-to-cell assignment matrix after cellwise QC has
 #' been applied (default `FALSE`)
 #'
-#' @return a sparse logical matrix containing the gRNA-to-cell assignments
+#' @return A sparse logical matrix of assignments. When you supply
+#' `vector_id` at import, each row represents a vector and has its ID.
 #' @export
 #' @examples
 #' data(highmoi_example_data)

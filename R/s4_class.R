@@ -141,7 +141,9 @@ setValidity("sceptre_object", function(object) {
 
 # Assemble the response and gRNA count matrices and cell covariates
 # into a SingleCellExperiment with shared cell IDs.
-new_screen <- function(response_matrix, grna_matrix, covariates) {
+new_screen <- function(
+    response_matrix, grna_matrix, covariates, guide_annotations = NULL
+) {
     if (nrow(covariates) != ncol(response_matrix)) {
         stop("Supply one covariate row per cell.", call. = FALSE)
     }
@@ -152,7 +154,8 @@ new_screen <- function(response_matrix, grna_matrix, covariates) {
     )
     colnames(screen) <- cell_ids
     guides <- SummarizedExperiment::SummarizedExperiment(
-        assays = list(counts = grna_matrix)
+        assays = list(counts = grna_matrix),
+        rowData = guide_annotations
     )
     colnames(guides) <- cell_ids
     SingleCellExperiment::altExp(screen, "grna", withDimnames = FALSE) <- guides

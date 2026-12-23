@@ -19,11 +19,12 @@ get_cell_covariates(sceptre_object)
 \code{get_response_matrix()} returns the response matrix contained within a
 \code{sceptre_object}.
 
-\code{get_grna_matrix()} returns the gRNA matrix contained within a
-\code{sceptre_object}.
+\code{get_grna_matrix()} returns the imported gRNA counts. When you supply
+\code{vector_id}, each row still represents an individual guide after analysis.
 
-\code{get_cell_covariates()} returns the cell covariate data frame contained
-within a \code{sceptre_object}.
+\code{get_cell_covariates()} returns the screen's cell covariates. Guide totals
+include unmapped guides. See \code{\link[=set_analysis_parameters]{set_analysis_parameters()}} for how formulas
+use these covariates in a vector analysis.
 
 In-memory count matrices use the screen's shared cell IDs as column
 names. Legacy ondisc matrices retain their stored names.

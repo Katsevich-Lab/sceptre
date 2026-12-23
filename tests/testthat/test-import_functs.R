@@ -396,6 +396,7 @@ test_that("Cell Ranger import gives each vector one row spanning its gRNAs", {
             ))
         }
         object <- import(targets)
+        expect_setequal(rownames(get_grna_matrix(object)), targets$grna_id)
         vectors <- object@grna_target_data_frame
         expect_identical(vectors$grna_id, unique(targets$vector_id))
         expect_identical(
@@ -421,6 +422,12 @@ test_that("Cell Ranger import gives each vector one row spanning its gRNAs", {
             resampling_mechanism = "permutations"
         )
         expect_identical(nrow(object@discovery_pairs), 2L)
+        counts <- as.matrix(get_analysis_grna_matrix(object))
+        if (!use_ondisc) {
+            memory_counts <- counts
+        } else {
+            expect_equal(unname(counts), unname(memory_counts))
+        }
         expect_error(
             import(repeated),
             paste("Repeated IDs:", targets$grna_id[1L]),

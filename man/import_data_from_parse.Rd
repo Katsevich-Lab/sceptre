@@ -29,17 +29,15 @@ gRNA IDs. The gRNA IDs are assumed to be in the second column (i.e., the
 \item{moi}{a string indicating the MOI of the dataset, either "low" or
 "high".}
 
-\item{grna_target_data_frame}{a data frame containing columns \code{grna_id} and
-\code{grna_target} mapping each gRNA to its target. Use one row per gRNA. Non-targeting gRNAs
-should be assigned a label of "non-targeting". Optionally,
-\code{grna_target_data_frame} can contain columns \code{chr}, \code{start}, and \code{end},
-giving the chromosome, start coordinate, and end coordinate, respectively, of
-each gRNA. Additionally, \code{grna_target_data_frame} can contain the column
-\code{vector_id} specifying the vector to which a given gRNA belongs.
-All guides on one vector must share a target and chromosome. When
-combining guides, sceptre keeps one row per vector with the target
-span from the smallest \code{start} to the largest \code{end}. Guide-specific
-annotations do not appear in the vector table.}
+\item{grna_target_data_frame}{a data frame with one row per mapped gRNA.
+Give each \code{grna_id} one \code{grna_target}. Use \code{"non-targeting"} for controls.
+Optional columns \code{chr}, \code{start} and \code{end} give the target coordinates.
+If you supply \code{vector_id}, give each mapped guide a nonempty vector ID.
+Guides on one vector must share a target and chromosome. For cis pairs,
+sceptre uses the smallest start and largest end on each vector.
+Import retains individual counts and annotations. \code{\link[=set_analysis_parameters]{set_analysis_parameters()}}
+sums counts by vector for analysis. With ondisc, the individual counts
+stay on disk and the sparse vector counts are held in memory.}
 
 \item{extra_covariates}{(optional) a data frame containing extra covariates
 (e.g., batch, biological replicate) beyond those that \code{sceptre} can compute.}

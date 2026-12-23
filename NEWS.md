@@ -1,5 +1,6 @@
 # sceptre development version
 
+-   With `vector_id`, `get_grna_matrix()` now returns individual guide counts and `get_cell_covariates()` reports totals across all guides. `set_analysis_parameters()` sums mapped counts by vector for modeling, assignment, QC and plots. Previously, in-memory import discarded individual counts and `import_data(use_ondisc = TRUE)` could analyze guides separately.
 -   The import functions now reject repeated `grna_id` values in `grna_target_data_frame`. Repeated rows could inflate vector counts. When guides on one vector have different annotations, sceptre now tests each vector-response pair once and uses the full target span for cis pairs.
 
 -   `sceptre_object` stores the input matrices and cell covariates in a `SingleCellExperiment`. The existing getters remain available.

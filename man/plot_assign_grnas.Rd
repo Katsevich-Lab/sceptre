@@ -22,7 +22,8 @@ display in the plots of gRNA count versus cell assignment}
 
 \item{grnas_to_plot}{(optional; default \code{NULL}) a character vector
 giving the names of specific gRNAs to plot; if \code{NULL}, then the gRNAs
-are chosen at random.}
+are chosen at random. If you supplied \code{vector_id} at import, use vector
+IDs to plot assignments and summed counts for those vectors.}
 
 \item{point_size}{(optional; default \code{0.9}) the size of the individual
 points in the plot}

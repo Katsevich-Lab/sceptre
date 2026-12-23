@@ -31,7 +31,7 @@ utils::globalVariables(c(
     "normalized_count",
     "is_zero",
     "treatment",
-    "n_distinct_targets"
+    "chr"
 ))
 #' sceptre
 #'

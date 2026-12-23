@@ -17,7 +17,23 @@ test_that("different guide annotations give one target span and count per vector
     expect_identical(vectors$grna_id, c("vZ", "vA"))
     expect_identical(vectors$start, c(90, 10))
     expect_identical(vectors$end, c(110, 70))
-    expect_equal(as.matrix(get_grna_matrix(object))["vA", "c1"], 7)
+    expect_equal(as.matrix(get_grna_matrix(object)), as.matrix(guides))
+    annotation <- SummarizedExperiment::rowData(
+        SingleCellExperiment::altExp(object@data, "grna")
+    )
+    expect_identical(annotation$spacer, c("b", "c", "a"))
+    expect_identical(annotation$vector_id, c("vA", "vA", "vZ"))
+    expect_equal(get_cell_covariates(object)$grna_n_umis, c(7, 5))
+    expect_equal(as.matrix(get_analysis_grna_matrix(object))["vA", "c1"], 7)
+
+    # The midpoint of vA is 40, even before setting analysis parameters.
+    cis <- construct_cis_pairs(
+        object, distance_threshold = 0L,
+        response_position_data_frame = data.frame(
+            response_id = c("r1", "r2"), chr = "chr1", position = c(40L, 60L)
+        )
+    )
+    expect_identical(cis$response_id, "r1")
 
     # A guide row repeated in the mapping would count g1 twice.
     repeated <- rbind(targets, targets[2, ])
@@ -31,6 +47,141 @@ test_that("different guide annotations give one target span and count per vector
     )
     expect_length(list.files(directory), 0L)
 
+    conflict <- targets
+    conflict$grna_target[3] <- "B"
+    expect_error(import_data(response, guides, conflict, "high"), "nested")
+    conflict <- targets
+    conflict$vector_id[3] <- NA_character_
+    expect_error(import_data(response, guides, conflict, "high"), "vector_id")
     targets$chr[3] <- "chr2"
     expect_error(import_data(response, guides, targets, "high"), "same chromosome")
+})
+
+test_that("unmapped counts stay on the screen and out of vector analysis", {
+    # In cell 1 the largest individual count is unmapped. In cell 2 the
+    # two guides together outrank the non-targeting vector. Cell 4 has
+    # only unmapped counts and should fail cellwise QC.
+    guides <- rbind(
+        g1 = c(3, 3, 0, 0, 1, 0),
+        g2 = c(2, 2, 0, 0, 1, 0),
+        nt = c(0, 4, 6, 0, 0, 7),
+        other = c(20, 0, 1, 9, 8, 0)
+    )
+    response <- rbind(r1 = 1:6, r2 = 6:1)
+    targets <- data.frame(
+        grna_id = c("nt", "g2", "g1"),
+        grna_target = c("non-targeting", "A", "A"),
+        vector_id = c("control", "vA", "vA")
+    )
+    screen <- import_data(response, guides, targets, "low")
+    raw <- get_cell_covariates(screen)
+    expect_equal(raw$grna_n_umis, colSums(guides))
+    expect_equal(raw$grna_n_nonzero, colSums(guides > 0))
+
+    # Count plots also accept vector IDs before analysis begins.
+    plot <- plot_grna_count_distributions(
+        screen, grnas_to_plot = "vA", return_indiv_plots = TRUE
+    )[[1]]
+    expect_equal(plot$data$bin_counts[plot$data$grna_expressions_bin == "5"], 2)
+
+    fit <- set_analysis_parameters(
+        screen, formula_object = ~ grna_n_umis + grna_n_nonzero,
+        discovery_pairs = data.frame(grna_target = "A", response_id = "r1")
+    )
+    expect_equal(unname(fit@covariate_matrix[, "grna_n_umis"]), c(5, 9, 6, 0, 2, 7))
+    expect_equal(unname(fit@covariate_matrix[, "grna_n_nonzero"]), c(1, 2, 1, 0, 1, 1))
+    expect_output(show(fit), "targeting vectors")
+    expect_equal(get_cell_covariates(fit), raw)
+    expect_equal(unname(as.matrix(get_grna_matrix(fit))), unname(guides))
+
+    assigned <- assign_grnas(fit, method = "maximum", umi_fraction_threshold = 0.5)
+    expect_identical(rownames(get_grna_assignments(assigned)), c("control", "vA"))
+    expect_setequal(assigned@cells_w_zero_or_twoplus_grnas, c(4L, 5L))
+    expect_equal(assigned@import_grna_assignment_info$max_grna_frac_umis[2], 5 / 9)
+
+    qc <- suppressMessages(run_qc(
+        assigned, n_nonzero_trt_thresh = 1L, n_nonzero_cntrl_thresh = 1L
+    ))
+    expect_identical(qc@cells_in_use, c(1L, 2L, 3L, 6L))
+
+    # A second analysis must start from the same guides, with one row per
+    # vector in the assignment matrix even when both guides have counts.
+    reset <- set_analysis_parameters(assigned, formula_object = ~1)
+    fit <- assign_grnas(reset, method = "thresholding", threshold = 5)
+    expect_equal(which(as.matrix(get_grna_assignments(fit))["vA", ]), 1:2)
+    expect_equal(get_grna_matrix(fit), get_grna_matrix(screen))
+    panels <- plot_assign_grnas(fit, grnas_to_plot = "vA", return_indiv_plots = TRUE)
+    expect_identical(panels[[1]]$labels$y, "vector count")
+    expect_equal(sort(panels[[1]]$data$g), sort(guides["g1", ] + guides["g2", ]))
+})
+
+test_that("matrix imports use the same vectors in memory and on disk", {
+    skip_if_not_installed("ondisc")
+    # Both matrices must have more than one ondisc chunk of entries.
+    guides <- rbind(g1 = 3, g2 = 2, nt = 6, other = 11)[, rep(1, 600)]
+    guides["nt", 1:300] <- 0
+    response <- rbind(r1 = 1:600, r2 = 600:1)
+    targets <- data.frame(
+        grna_id = c("nt", "g1", "g2"),
+        grna_target = c("non-targeting", "A", "A"),
+        vector_id = c("vNT", "vA", "vA")
+    )
+    analyze <- function(backed) {
+        screen <- import_data(
+            response, guides, targets, "high", use_ondisc = backed,
+            directory_to_write = withr::local_tempdir()
+        )
+        expect_identical(rownames(get_grna_matrix(screen)), rownames(guides))
+        fit <- set_analysis_parameters(
+            screen, resampling_mechanism = "permutations",
+            formula_object = ~ grna_n_umis
+        )
+        fit <- assign_grnas(fit, method = "thresholding", threshold = 5)
+        list(design = fit@covariate_matrix, assignments = get_grna_assignments(fit))
+    }
+    memory <- analyze(FALSE)
+    expect_identical(rownames(memory$assignments), c("vNT", "vA"))
+    expect_equal(Matrix::rowSums(memory$assignments), c(vNT = 300, vA = 600))
+    expect_equal(analyze(TRUE), memory)
+
+    # ondisc would truncate these two counts and turn 5 into 4.
+    guides[1:2, 1] <- c(3.5, 1.5)
+    directory <- withr::local_tempdir()
+    expect_error(
+        import_data(response, guides, targets, "high", use_ondisc = TRUE,
+            directory_to_write = directory),
+        "use_ondisc = FALSE"
+    )
+    expect_length(list.files(directory), 0L)
+})
+
+test_that("two guides per vector reproduce a pre-summed Bonferroni analysis", {
+    # Split every count in the reference input between two distinct guides.
+    # Neither guide alone reaches the assignment threshold of 40.
+    inputs <- refactor_make_inputs()
+    split <- inputs
+    totals <- inputs$low_grna_matrix
+    first <- floor(totals / 2)
+    split$low_grna_matrix <- rbind(first, totals - first)
+    mapping <- inputs$grna_target_data_frame
+    mapping$vector_id <- mapping$grna_id
+    mapping <- rbind(mapping, mapping)
+    mapping$grna_id <- paste0("guide", seq_len(nrow(mapping)))
+    mapping$spacer <- paste0("spacer", seq_len(nrow(mapping)))
+    rownames(split$low_grna_matrix) <- mapping$grna_id
+    split$grna_target_data_frame <- mapping
+
+    analyze <- function(data) {
+        fit <- refactor_prepare(data, refactor_case_definitions()$low_bonferroni)
+        fit <- run_discovery_analysis(fit, print_progress = FALSE)
+        list(
+            assignments = get_grna_assignments(fit),
+            retained = fit@cells_in_use,
+            pairs = fit@discovery_pairs,
+            results = get_result(fit, analysis = "run_discovery_analysis")
+        )
+    }
+    reference <- analyze(inputs)
+    expect_gt(nrow(reference$results), 0L)
+    expect_equal(analyze(split), reference)
 })
