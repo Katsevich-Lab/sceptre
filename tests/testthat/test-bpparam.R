@@ -146,7 +146,9 @@ test_that("persistent fork workers regenerate permutation draws", {
 test_that("serialized workers reopen ondisc counts before reading a row", {
     skip_if_not_installed("ondisc")
     inputs <- refactor_make_inputs()
-    path <- file.path(withr::local_tempdir(), "response.odm")
+    # ondisc expands the tilde in Windows short paths such as RUNNER~1.
+    directory <- prepare_directory_to_write(withr::local_tempdir())
+    path <- file.path(directory, "response.odm")
     counts <- ondisc::create_odm_from_r_matrix(
         methods::as(inputs$response_matrix, "RsparseMatrix"),
         path,
