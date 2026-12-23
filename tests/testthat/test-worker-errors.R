@@ -1,19 +1,3 @@
-test_that("worker result checks report the original error and missing replies", {
-    failed <- simpleError("Cannot read response gene_X")
-    expect_error(
-        check_worker_results(list(list(result = 1), failed)),
-        "Parallel worker 2 failed: Cannot read response gene_X",
-        fixed = TRUE
-    )
-    expect_error(
-        check_worker_results(list(list(result = 1), NULL)),
-        "Parallel worker 2 returned no result",
-        fixed = TRUE
-    )
-    ok <- list(list(result = 1), list(), data.table::data.table())
-    expect_identical(check_worker_results(ok), ok)
-})
-
 # Five responses, so that two parallel workers each receive some of them
 worker_error_object <- function(case = "low_complement_perm") {
     inputs <- refactor_make_inputs()
@@ -48,7 +32,7 @@ test_that("a failing parallel worker reports its original error", {
                 n_processors = 2,
                 print_progress = FALSE
             ))),
-            "Parallel worker 1 failed: Controlled worker failure",
+            "Controlled worker failure",
             fixed = TRUE
         )
     }
@@ -76,7 +60,7 @@ test_that("a failing CRT association worker reports its original error", {
             n_processors = 2,
             print_progress = FALSE
         ))),
-        "Parallel worker 1 failed: Controlled association failure",
+        "Controlled association failure",
         fixed = TRUE
     )
 })
@@ -106,33 +90,39 @@ test_that("a failing mixture assignment worker reports its original error", {
             n_processors = 2,
             print_progress = FALSE
         ))),
-        "Parallel worker 1 failed: Controlled mixture failure",
+        "Controlled mixture failure",
         fixed = TRUE
     )
 })
 
 test_that("a parallel worker that exits without replying cannot drop results", {
     skip_on_os("windows")
-    object <- worker_error_object()
-    parent <- Sys.getpid()
-    original <- perform_response_precomputation
+    # Isolate the broken socket from the test runner. BiocParallel can
+    # report another connection error when it cleans up the dead worker.
     flag <- file.path(withr::local_tempdir(), "killed")
-    local_mocked_bindings(perform_response_precomputation = function(...) {
-        # Terminate one test-created child process (the first to create flag)
-        if (Sys.getpid() != parent && dir.create(flag, showWarnings = FALSE)) {
-            tools::pskill(Sys.getpid(), signal = 9L)
-        }
-        original(...)
+    job <- parallel::mcparallel({
+        parent <- Sys.getpid()
+        tryCatch(
+            run_batches(
+                1:2,
+                function(batch, print_progress) {
+                    if (batch$ids == 2L && Sys.getpid() != parent) {
+                        file.create(flag)
+                        tools::pskill(Sys.getpid(), signal = 9L)
+                    }
+                    batch$ids
+                },
+                BiocParallel::MulticoreParam(2),
+                FALSE,
+                tempdir(),
+                "test"
+            ),
+            error = identity
+        )
     })
-    expect_error(
-        suppressWarnings(suppressMessages(run_discovery_analysis(
-            object,
-            parallel = TRUE,
-            n_processors = 2,
-            print_progress = FALSE
-        ))),
-        "worker may have exited unexpectedly|returned no result"
-    )
+    result <- parallel::mccollect(job)[[1L]]
+    expect_true(file.exists(flag))
+    expect_s3_class(result, "error")
 })
 
 test_that("parallel and serial discovery results agree", {

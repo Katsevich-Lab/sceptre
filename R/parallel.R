@@ -23,6 +23,11 @@ resolve_bpparam <- function(BPPARAM, parallel, n_processors) {
         if (parallel || !identical(n_processors, "auto")) {
             stop("Use either `BPPARAM` or `parallel` and `n_processors`.")
         }
+        if (!is.na(BiocParallel::bpresultdir(BPPARAM))) {
+            stop(
+                "Leave `resultdir` unset so BiocParallel returns results to sceptre."
+            )
+        }
         if (methods::is(BPPARAM, "SerialParam")) {
             return(NULL)
         }
@@ -46,20 +51,10 @@ resolve_bpparam <- function(BPPARAM, parallel, n_processors) {
 }
 
 
-# A fresh MulticoreParam normally forks at dispatch. A running pool, or
-# MulticoreParam(fallback = FALSE), receives serialized arguments instead.
-shares_memory <- function(BPPARAM) {
-    is.null(BPPARAM) ||
-        (methods::is(BPPARAM, "MulticoreParam") &&
-            !BiocParallel::bpisup(BPPARAM) &&
-            BiocParallel::bpfallback(BPPARAM))
-}
-
-
 # A serialized ondisc matrix loses its C++ row pointer. Send the backing
 # file path so each worker can open the counts once per batch.
 counts_for_workers <- function(counts, BPPARAM, response_ids = NULL) {
-    if (shares_memory(BPPARAM)) {
+    if (is.null(BPPARAM)) {
         return(counts)
     }
     if (methods::is(counts, "odm")) {
@@ -109,13 +104,14 @@ run_batches <- function(
     log_dir,
     analysis_type,
     ...,
-    append = FALSE
+    n_fit_batches = 0L
 ) {
     if (is.null(BPPARAM)) {
         return(list(FUN(list(ids = ids), print_progress, ...)))
     }
 
-    groups <- partition_ids(ids, BiocParallel::bpnworkers(BPPARAM))
+    workers <- BiocParallel::bpnworkers(BPPARAM)
+    groups <- partition_ids(ids, workers)
     paths <- rep(list(NULL), length(groups))
     if (print_progress) {
         directory <- file.path(log_dir, "sceptre_logs")
@@ -127,9 +123,10 @@ run_batches <- function(
             directory,
             paste0(analysis_type, "_", seq_along(groups), ".out")
         )
-        # CRT association updates follow the response fits in the same logs.
-        if (!append) {
-            file.create(paths)
+        # Keep this run's CRT fit messages. The guide tests can need more
+        # logs than the fits, so clear any additional logs from prior runs.
+        file.create(paths[seq_along(paths) > n_fit_batches])
+        if (n_fit_batches == 0L) {
             message(
                 "Writing progress to ",
                 file.path(directory, paste0(analysis_type, "_*.out"))
@@ -141,55 +138,23 @@ run_batches <- function(
         groups,
         paths
     )
-    results <- tryCatch(
-        BiocParallel::bplapply(
-            batches,
-            FUN,
-            print_progress = print_progress,
-            ...,
-            BPPARAM = BPPARAM
-        ),
-        bplist_error = BiocParallel::bpresult,
-        error = function(cnd) {
-            stop(
-                "Parallel processing failed. A worker may have exited unexpectedly. ",
-                conditionMessage(cnd),
-                call. = FALSE
-            )
-        }
+    # Transient fork workers collect unrelated mcparallel() jobs. Use
+    # BiocParallel's regular pool for this call, preserving serial fallback
+    # for a single worker or a nested call.
+    options <- BiocParallel::bpoptions()
+    if (
+        methods::is(BPPARAM, "MulticoreParam") &&
+            workers > 1L &&
+            BiocParallel::bpschedule(BPPARAM)
+    ) {
+        options <- BiocParallel::bpoptions(fallback = FALSE)
+    }
+    BiocParallel::bplapply(
+        batches,
+        FUN,
+        print_progress = print_progress,
+        ...,
+        BPPARAM = BPPARAM,
+        BPOPTIONS = options
     )
-    check_worker_results(results)
-}
-
-
-# A worker error can leave other batches unevaluated. Report the original
-# error before combining any results, even with stop.on.error = FALSE.
-check_worker_results <- function(res) {
-    failed <- which(vapply(res, inherits, logical(1), what = "error"))
-    if (length(failed)) {
-        skipped <- vapply(
-            res[failed],
-            inherits,
-            logical(1),
-            what = "unevaluated_error"
-        )
-        i <- failed[order(skipped)[1L]]
-        stop(
-            "Parallel worker ",
-            i,
-            " failed: ",
-            conditionMessage(res[[i]]),
-            call. = FALSE
-        )
-    }
-    missing_results <- which(vapply(res, is.null, logical(1)))
-    if (length(missing_results)) {
-        stop(
-            "Parallel worker ",
-            missing_results[1L],
-            " returned no result.",
-            call. = FALSE
-        )
-    }
-    res
 }

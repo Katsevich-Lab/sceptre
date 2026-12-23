@@ -46,7 +46,6 @@ test_permutation_batch <- function(
     covariate_matrix,
     cells_in_use,
     subset_to_nt_cells,
-    all_nt_idxs,
     response_precomputations,
     response_grna_group_pairs,
     grna_assignments,
@@ -59,17 +58,25 @@ test_permutation_batch <- function(
     fit_parametric_curve,
     output_amount,
     side_code,
-    synthetic_idxs
+    control_group_complement,
+    calibration_group_size,
+    seed
 ) {
     response_matrix <- open_worker_counts(response_matrix)
     curr_response_ids <- batch$ids
-    # Workers that received sampler arguments rebuild the same C++ draws.
-    if (is.list(synthetic_idxs)) {
-        synthetic_idxs <- do.call(
-            get_synthetic_permutation_idxs,
-            synthetic_idxs
-        )
-    }
+    all_nt_idxs <- grna_assignments$all_nt_idxs
+
+    # A C++ pointer cannot travel to another R process. Recreate the same
+    # draws once per batch using the assignments already needed for testing.
+    synthetic_idxs <- get_synthetic_permutation_idxs(
+        grna_assignments = grna_assignments,
+        B = B1 + B2 + B3,
+        calibration_check = calibration_check,
+        control_group_complement = control_group_complement,
+        calibration_group_size = calibration_group_size,
+        n_cells = length(cells_in_use),
+        seed = seed
+    )
     get_idx_f <- get_idx_vector_factory(
         calibration_check,
         grna_assignments$indiv_nt_grna_idxs,
@@ -216,7 +223,6 @@ test_crt_batch <- function(
     covariate_matrix,
     cells_in_use,
     subset_to_nt_cells,
-    all_nt_idxs,
     response_precomputations,
     response_grna_group_pairs,
     grna_assignments,
@@ -232,6 +238,7 @@ test_crt_batch <- function(
     seed
 ) {
     curr_grna_groups <- batch$ids
+    all_nt_idxs <- grna_assignments$all_nt_idxs
     get_idx_f <- get_idx_vector_factory(
         calibration_check,
         grna_assignments$indiv_nt_grna_idxs,

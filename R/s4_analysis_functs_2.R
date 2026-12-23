@@ -23,10 +23,11 @@
 #' serially. Use `BiocParallel::SerialParam()` for serial execution,
 #' `BiocParallel::MulticoreParam(2)` for two forked workers on Linux or macOS,
 #' or `BiocParallel::SnowParam(2)` for two socket workers on any platform.
-#' Set the analysis seed in `set_analysis_parameters()`. Socket workers
-#' need the installed package and enough memory for their own copies of
-#' the data and permutation draws. For disk-backed screens, workers must
-#' have access to the count files at the same paths.
+#' Leave `resultdir` unset so BiocParallel returns results to sceptre.
+#' Set the analysis seed in `set_analysis_parameters()`. Each worker needs
+#' memory for its own data and permutation draws. Socket workers need the
+#' installed package. For disk-backed screens, workers must have access to
+#' the count files at the same paths.
 #' @param parallel For compatibility, `TRUE` requests forked workers on Linux
 #' or macOS. Use either `parallel = TRUE` or `BPPARAM`.
 #' @param n_processors Number of forked workers (at least two) when
@@ -459,16 +460,22 @@ run_sceptre_analysis_high_level <- function(
         response_precomputations = sceptre_object@response_precomputations,
         covariate_matrix = covariates,
         cells_in_use = cells,
-        subset_to_nt_cells = subset_to_nt_cells,
-        all_nt_idxs = assignments$all_nt_idxs
+        subset_to_nt_cells = subset_to_nt_cells
     )
     gc() |> invisible()
     if (!sceptre_object@run_permutations && run_outer_regression) {
-        fit_args <- c(list(ids = response_ids, FUN = fit_response_batch), args)
-        new_fits <- do.call(run_batches, fit_args)
+        fit_args <- c(
+            list(
+                ids = response_ids,
+                FUN = fit_response_batch,
+                all_nt_idxs = assignments$all_nt_idxs
+            ),
+            args
+        )
+        fit_batches <- do.call(run_batches, fit_args)
         args$response_precomputations <- c(
             args$response_precomputations,
-            purrr::flatten(new_fits)
+            purrr::flatten(fit_batches)
         )
     }
 
@@ -478,6 +485,7 @@ run_sceptre_analysis_high_level <- function(
         list(
             response_grna_group_pairs = pairs,
             grna_assignments = assignments,
+            seed = sceptre_object@seed,
             calibration_check = calibration_check,
             low_moi = sceptre_object@low_moi,
             run_outer_regression = run_outer_regression,
@@ -494,11 +502,8 @@ run_sceptre_analysis_high_level <- function(
     if (sceptre_object@run_permutations) {
         test_args$ids <- response_ids
         test_args$FUN <- test_permutation_batch
-        test_args$synthetic_idxs <- permutation_draws_for_workers(
-            sceptre_object,
-            calibration_check,
-            BPPARAM
-        )
+        test_args$control_group_complement <- complement
+        test_args$calibration_group_size <- sceptre_object@calibration_group_size
         batches <- do.call(run_batches, test_args)
         results <- lapply(batches, `[[`, "ret_pass_qc")
         new_fits <- lapply(batches, `[[`, "precomp_out_list")
@@ -506,8 +511,9 @@ run_sceptre_analysis_high_level <- function(
     } else {
         test_args$ids <- unique(pairs$grna_group)
         test_args$FUN <- test_crt_batch
-        test_args$seed <- sceptre_object@seed
-        test_args$append <- run_outer_regression
+        if (run_outer_regression) {
+            test_args$n_fit_batches <- length(fit_batches)
+        }
         results <- do.call(run_batches, test_args)
     }
 
@@ -523,32 +529,6 @@ run_sceptre_analysis_high_level <- function(
         na.last = TRUE
     )
     list(result = final_result, response_precomputations = fits)
-}
-
-
-# The sampler returns a C++ pointer. Workers forked at dispatch inherit
-# the draws. Other workers need the sampler arguments to recreate them.
-permutation_draws_for_workers <- function(
-    sceptre_object,
-    calibration_check,
-    BPPARAM
-) {
-    args <- list(
-        grna_assignments = sceptre_object@grna_assignments,
-        B = sceptre_object@B1 + sceptre_object@B2 + sceptre_object@B3,
-        calibration_check = calibration_check,
-        control_group_complement = sceptre_object@control_group_complement,
-        calibration_group_size = sceptre_object@calibration_group_size,
-        n_cells = length(sceptre_object@cells_in_use),
-        seed = sceptre_object@seed
-    )
-    if (!shares_memory(BPPARAM)) {
-        return(args)
-    }
-    message("Generating permutation resamples.")
-    draws <- do.call(get_synthetic_permutation_idxs, args)
-    message(crayon::green(" \u2713"))
-    draws
 }
 
 

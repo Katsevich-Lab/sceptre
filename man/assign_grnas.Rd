@@ -42,10 +42,11 @@ workers write progress updates when \code{print_progress = TRUE}.}
 serially. Use \code{BiocParallel::SerialParam()} for serial execution,
 \code{BiocParallel::MulticoreParam(2)} for two forked workers on Linux or macOS,
 or \code{BiocParallel::SnowParam(2)} for two socket workers on any platform.
-Set the analysis seed in \code{set_analysis_parameters()}. Socket workers
-need the installed package and enough memory for their own copies of
-the data and permutation draws. For disk-backed screens, workers must
-have access to the count files at the same paths.}
+Leave \code{resultdir} unset so BiocParallel returns results to sceptre.
+Set the analysis seed in \code{set_analysis_parameters()}. Each worker needs
+memory for its own data and permutation draws. Socket workers need the
+installed package. For disk-backed screens, workers must have access to
+the count files at the same paths.}
 }
 \value{
 an updated \code{sceptre_object} in which the gRNA assignments have been
