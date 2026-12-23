@@ -15,7 +15,7 @@
 #'
 #' The screen is a [SingleCellExperiment::SingleCellExperiment]. Use
 #' [get_response_matrix()] for response counts, [get_grna_matrix()] for
-#' gRNA counts and [get_cell_covariates()] for the covariates of each cell.
+#' gRNA or vector counts and [get_cell_covariates()] for each cell's covariates.
 #'
 #' After [assign_grnas()], [get_grna_assignments()] returns assignments for
 #' all cells by default. After [run_qc()], set `apply_cellwise_qc = TRUE`
@@ -142,7 +142,7 @@ setValidity("sceptre_object", function(object) {
 # Assemble the response and gRNA count matrices and cell covariates
 # into a SingleCellExperiment with shared cell IDs.
 new_screen <- function(
-    response_matrix, grna_matrix, covariates, guide_annotations = NULL
+    response_matrix, grna_matrix, covariates, vectors = NULL
 ) {
     if (nrow(covariates) != ncol(response_matrix)) {
         stop("Supply one covariate row per cell.", call. = FALSE)
@@ -155,10 +155,20 @@ new_screen <- function(
     colnames(screen) <- cell_ids
     guides <- SummarizedExperiment::SummarizedExperiment(
         assays = list(counts = grna_matrix),
-        rowData = guide_annotations
+        rowData = vectors$annotations
     )
     colnames(guides) <- cell_ids
     SingleCellExperiment::altExp(screen, "grna", withDimnames = FALSE) <- guides
+
+    # Store vector counts alongside the original guides so both follow the
+    # screen's cell order and share its cell IDs.
+    if (!is.null(vectors)) {
+        vector_experiment <- SummarizedExperiment::SummarizedExperiment(
+            assays = list(counts = vectors$counts)
+        )
+        colnames(vector_experiment) <- cell_ids
+        SingleCellExperiment::altExp(screen, "vector", withDimnames = FALSE) <- vector_experiment
+    }
     screen
 }
 

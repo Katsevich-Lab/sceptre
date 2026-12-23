@@ -124,14 +124,7 @@ auto_compute_cell_covariates <- function(
     )
     colnames(covariate_df) <- paste0("response_", colnames(covariate_df))
 
-    # compute the grna covariates
-    grna_covariate_df <- compute_cell_covariates(
-        matrix_in = grna_matrix,
-        feature_names = character(0),
-        compute_p_mito = TRUE,
-        compute_max_feature = TRUE
-    )
-    colnames(grna_covariate_df) <- paste0("grna_", colnames(grna_covariate_df))
+    grna_covariate_df <- compute_grna_covariates(grna_matrix)
     covariate_df <- cbind(covariate_df, grna_covariate_df)
 
     # if extra covariates have been provided, add those as well
@@ -143,6 +136,19 @@ auto_compute_cell_covariates <- function(
         rownames(covariate_df) <- cell_ids
     }
     return(covariate_df)
+}
+
+
+# Compute cell totals and maximum assignment from the same count matrix.
+compute_grna_covariates <- function(grna_matrix) {
+    grna_covariate_df <- compute_cell_covariates(
+        matrix_in = grna_matrix,
+        feature_names = character(0),
+        compute_p_mito = FALSE,
+        compute_max_feature = TRUE
+    )
+    colnames(grna_covariate_df) <- paste0("grna_", colnames(grna_covariate_df))
+    grna_covariate_df
 }
 
 

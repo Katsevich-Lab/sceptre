@@ -6,11 +6,9 @@
 #' for more detailed information about this function.
 #'
 #' @details
-#' When you supply `vector_id` at import, sceptre sums counts for guides on
-#' each vector before building the design matrix. In formulas, `grna_n_umis`
-#' counts UMIs from mapped guides and `grna_n_nonzero` counts detected vectors.
-#' Maximum assignment uses each vector's share of the mapped UMIs.
-#' [get_cell_covariates()] still reports totals across individual guides.
+#' With `vector_id`, formulas use the vector counts computed at import.
+#' See [get_cell_covariates()] for the definitions of `grna_n_umis` and
+#' `grna_n_nonzero`.
 #'
 #' @note Every argument to this function is optional, but typically, users want
 #' to specify `discovery_pairs` at minimum.
@@ -96,10 +94,6 @@ set_analysis_parameters <- function(
         "set_analysis_parameters"
     )
 
-    # The automatic formula and the design matrix must use the same counts.
-    sceptre_object <- prepare_vector_analysis(sceptre_object)
-    covariates <- get_analysis_covariates(sceptre_object)
-
     # 1. handle default arguments
     if (!sceptre_object@low_moi) {
         control_group <- "complement"
@@ -115,7 +109,7 @@ set_analysis_parameters <- function(
     }
     if (identical(formula_object, "default")) {
         formula_object <- auto_construct_formula_object(
-            cell_covariates = covariates,
+            cell_covariates = get_cell_covariates(sceptre_object),
             include_grna_covariates = !sceptre_object@low_moi
         )
     }
@@ -149,7 +143,7 @@ set_analysis_parameters <- function(
     # the design matrix (not only the formula, as factor contrasts can change
     # it) and on the cells used to fit them (NT cells or the complement)
     covariate_matrix <- convert_covariate_df_to_design_matrix(
-        covariate_data_frame = covariates,
+        covariate_data_frame = get_cell_covariates(sceptre_object),
         formula_object = formula_object
     )
     reset_response_precomps <- !identical(
@@ -306,7 +300,7 @@ assign_grnas <- function(
             backup_threshold = 5L,
             probability_threshold = 0.8,
             formula_object = auto_construct_formula_object(
-                cell_covariates = get_analysis_covariates(sceptre_object),
+                cell_covariates = get_cell_covariates(sceptre_object),
                 include_grna_covariates = TRUE
             )
         )

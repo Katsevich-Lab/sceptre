@@ -71,7 +71,7 @@ plot_grna_count_distributions <- function(
     return_indiv_plots = FALSE
 ) {
     unit <- assignment_unit(sceptre_object)
-    grna_matrix <- get_analysis_grna_matrix(sceptre_object)
+    grna_matrix <- get_grna_matrix(sceptre_object)
     # rounding just in case the user provides a non-integer one
     if (!is.null(threshold)) {
         threshold <- round(threshold)
@@ -297,7 +297,7 @@ plot_assign_grnas <- function(
     }
     init_assignments <- sceptre_object@initial_grna_assignment_list
     unit <- assignment_unit(sceptre_object)
-    grna_matrix <- get_analysis_grna_matrix(sceptre_object) |>
+    grna_matrix <- get_grna_matrix(sceptre_object) |>
         set_matrix_accessibility(make_row_accessible = TRUE)
     grna_ids <- names(init_assignments)
     assigned <- vapply(init_assignments, length, FUN.VALUE = integer(1)) >= 1

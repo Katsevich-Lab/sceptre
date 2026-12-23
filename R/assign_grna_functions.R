@@ -9,9 +9,9 @@ assign_grnas_to_cells <- function(
     log_dir
 ) {
     # extract pieces from sceptre_object
-    grna_matrix <- get_analysis_grna_matrix(sceptre_object)
+    grna_matrix <- get_grna_matrix(sceptre_object)
     grna_assignment_method <- sceptre_object@grna_assignment_method
-    cell_covariate_data_frame <- get_analysis_covariates(sceptre_object)
+    cell_covariate_data_frame <- get_cell_covariates(sceptre_object)
     grna_assignment_hyperparameters <- sceptre_object@grna_assignment_hyperparameters
 
     # determine the gRNAs to analyze

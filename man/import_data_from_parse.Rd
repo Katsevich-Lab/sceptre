@@ -35,8 +35,9 @@ Optional columns \code{chr}, \code{start} and \code{end} give the target coordin
 If you supply \code{vector_id}, give each mapped guide a nonempty vector ID.
 Guides on one vector must share a target and chromosome. For cis pairs,
 sceptre uses the smallest start and largest end on each vector.
-Import retains individual counts and annotations. \code{\link[=set_analysis_parameters]{set_analysis_parameters()}}
-sums counts by vector for analysis. With ondisc, the individual counts
+Import preserves the original guide counts and annotations and sums
+mapped counts by vector before computing cell covariates. Guides absent
+from the table contribute to no vector. With ondisc, individual counts
 stay on disk and the sparse vector counts are held in memory.}
 
 \item{extra_covariates}{(optional) a data frame containing extra covariates

@@ -1,21 +1,19 @@
 #' Data getter functions
 #'
-#' The data getter functions (i.e., `get_response_matrix()`,
-#' `get_grna_matrix()`, `get_cell_covariates()`) return of a specified data
-#' field from a `sceptre_object`.
+#' Retrieve the count matrices and cell covariates used for analysis.
 #'
 #' @param sceptre_object a `sceptre_object`
 #'
 #' @return
-#' `get_response_matrix()` returns the response matrix contained within a
-#' `sceptre_object`.
+#' `get_response_matrix()` returns the response count matrix.
 #'
-#' `get_grna_matrix()` returns the imported gRNA counts. When you supply
-#' `vector_id`, each row still represents an individual guide after analysis.
+#' `get_grna_matrix()` returns one row per gRNA. If you supplied `vector_id`
+#' at import, it returns one row per vector, with counts summed over its guides.
 #'
-#' `get_cell_covariates()` returns the screen's cell covariates. Guide totals
-#' include unmapped guides. See [set_analysis_parameters()] for how formulas
-#' use these covariates in a vector analysis.
+#' `get_cell_covariates()` returns one row per cell. For each column of
+#' `get_grna_matrix()`, `grna_n_umis` gives the total count and
+#' `grna_n_nonzero` counts detected rows (counts greater than 0.5).
+#' Two detected guides on one vector count as one detected vector.
 #'
 #' In-memory count matrices use the screen's shared cell IDs as column
 #' names. Legacy ondisc matrices retain their stored names.
@@ -47,8 +45,9 @@ get_response_matrix <- function(sceptre_object) {
 #' @rdname get_response_matrix
 #' @export
 get_grna_matrix <- function(sceptre_object) {
-    guide_experiment <- SingleCellExperiment::altExp(get_screen(sceptre_object), "grna")
-    get_screen_counts(guide_experiment)
+    screen <- get_screen(sceptre_object)
+    experiment <- if (has_vector_counts(screen)) "vector" else "grna"
+    get_screen_counts(SingleCellExperiment::altExp(screen, experiment))
 }
 
 #' Get cell covariates
@@ -86,7 +85,8 @@ get_screen_counts <- function(experiment) {
 #' within a `sceptre_object`. The output is a sparse logical matrix, with gRNAs
 #' in the rows and cells in the columns. A given entry of the matrix is set to
 #' `TRUE` if the given gRNA is assigned to the given cell (and `FALSE`
-#' otherwise).
+#' otherwise). When you supply `vector_id` at import, each row gives the
+#' assignments for one vector.
 #'
 #' When using the "maximum" assignment strategy, exactly one gRNA is assigned to
 #' a given cell. In other words, each column of the gRNA-to-cell assignment

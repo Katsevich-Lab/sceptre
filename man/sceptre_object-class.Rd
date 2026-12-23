@@ -20,7 +20,7 @@ when it supports plotting.
 
 The screen is a \link[SingleCellExperiment:SingleCellExperiment]{SingleCellExperiment::SingleCellExperiment}. Use
 \code{\link[=get_response_matrix]{get_response_matrix()}} for response counts, \code{\link[=get_grna_matrix]{get_grna_matrix()}} for
-gRNA counts and \code{\link[=get_cell_covariates]{get_cell_covariates()}} for the covariates of each cell.
+gRNA or vector counts and \code{\link[=get_cell_covariates]{get_cell_covariates()}} for each cell's covariates.
 
 After \code{\link[=assign_grnas]{assign_grnas()}}, \code{\link[=get_grna_assignments]{get_grna_assignments()}} returns assignments for
 all cells by default. After \code{\link[=run_qc]{run_qc()}}, set \code{apply_cellwise_qc = TRUE}

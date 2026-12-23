@@ -17,14 +17,17 @@ test_that("different guide annotations give one target span and count per vector
     expect_identical(vectors$grna_id, c("vZ", "vA"))
     expect_identical(vectors$start, c(90, 10))
     expect_identical(vectors$end, c(110, 70))
-    expect_equal(as.matrix(get_grna_matrix(object)), as.matrix(guides))
-    annotation <- SummarizedExperiment::rowData(
-        SingleCellExperiment::altExp(object@data, "grna")
-    )
+    raw <- SingleCellExperiment::altExp(object@data, "grna")
+    expect_equal(as.matrix(SummarizedExperiment::assay(raw, "counts")), as.matrix(guides))
+    annotation <- SummarizedExperiment::rowData(raw)
     expect_identical(annotation$spacer, c("b", "c", "a"))
     expect_identical(annotation$vector_id, c("vA", "vA", "vZ"))
     expect_equal(get_cell_covariates(object)$grna_n_umis, c(7, 5))
-    expect_equal(as.matrix(get_analysis_grna_matrix(object))["vA", "c1"], 7)
+    expect_equal(get_cell_covariates(object)$grna_n_nonzero, c(1, 1))
+    expect_equal(
+        as.matrix(get_grna_matrix(object)),
+        rbind(vZ = c(c1 = 0, c2 = 5), vA = c(c1 = 7, c2 = 0))
+    )
 
     # The midpoint of vA is 40, even before setting analysis parameters.
     cis <- construct_cis_pairs(
@@ -74,9 +77,12 @@ test_that("unmapped counts stay on the screen and out of vector analysis", {
         vector_id = c("control", "vA", "vA")
     )
     screen <- import_data(response, guides, targets, "low")
-    raw <- get_cell_covariates(screen)
-    expect_equal(raw$grna_n_umis, colSums(guides))
-    expect_equal(raw$grna_n_nonzero, colSums(guides > 0))
+    counts <- get_grna_matrix(screen)
+    expect_identical(rownames(counts), c("control", "vA"))
+    expect_identical(colnames(counts), colnames(get_response_matrix(screen)))
+    covariates <- get_cell_covariates(screen)
+    expect_equal(covariates$grna_n_umis, c(5, 9, 6, 0, 2, 7))
+    expect_equal(covariates$grna_n_nonzero, c(1, 2, 1, 0, 1, 1))
 
     # Count plots also accept vector IDs before analysis begins.
     plot <- plot_grna_count_distributions(
@@ -88,11 +94,13 @@ test_that("unmapped counts stay on the screen and out of vector analysis", {
         screen, formula_object = ~ grna_n_umis + grna_n_nonzero,
         discovery_pairs = data.frame(grna_target = "A", response_id = "r1")
     )
-    expect_equal(unname(fit@covariate_matrix[, "grna_n_umis"]), c(5, 9, 6, 0, 2, 7))
-    expect_equal(unname(fit@covariate_matrix[, "grna_n_nonzero"]), c(1, 2, 1, 0, 1, 1))
+    expect_equal(unname(fit@covariate_matrix[, "grna_n_umis"]), covariates$grna_n_umis)
+    expect_equal(unname(fit@covariate_matrix[, "grna_n_nonzero"]), covariates$grna_n_nonzero)
     expect_output(show(fit), "targeting vectors")
-    expect_equal(get_cell_covariates(fit), raw)
-    expect_equal(unname(as.matrix(get_grna_matrix(fit))), unname(guides))
+    expect_equal(get_cell_covariates(fit), covariates)
+    expect_equal(get_grna_matrix(fit), counts)
+    raw <- SingleCellExperiment::altExp(fit@data, "grna")
+    expect_equal(unname(as.matrix(SummarizedExperiment::assay(raw, "counts"))), unname(guides))
 
     assigned <- assign_grnas(fit, method = "maximum", umi_fraction_threshold = 0.5)
     expect_identical(rownames(get_grna_assignments(assigned)), c("control", "vA"))
@@ -131,13 +139,22 @@ test_that("matrix imports use the same vectors in memory and on disk", {
             response, guides, targets, "high", use_ondisc = backed,
             directory_to_write = withr::local_tempdir()
         )
-        expect_identical(rownames(get_grna_matrix(screen)), rownames(guides))
+        raw <- SingleCellExperiment::altExp(screen@data, "grna")
+        individual <- SummarizedExperiment::assay(raw, "counts", withDimnames = FALSE)
+        expect_identical(rownames(individual), rownames(guides))
+        expect_equal(as.numeric(individual[4L, ]), guides["other", ])
+        counts <- get_grna_matrix(screen)
+        expect_identical(rownames(counts), c("vNT", "vA"))
+        expect_equal(as.numeric(counts["vA", ]), rep(5, 600))
         fit <- set_analysis_parameters(
             screen, resampling_mechanism = "permutations",
             formula_object = ~ grna_n_umis
         )
         fit <- assign_grnas(fit, method = "thresholding", threshold = 5)
-        list(design = fit@covariate_matrix, assignments = get_grna_assignments(fit))
+        list(
+            counts = counts, covariates = get_cell_covariates(screen),
+            design = fit@covariate_matrix, assignments = get_grna_assignments(fit)
+        )
     }
     memory <- analyze(FALSE)
     expect_identical(rownames(memory$assignments), c("vNT", "vA"))

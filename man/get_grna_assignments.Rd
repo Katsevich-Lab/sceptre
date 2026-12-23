@@ -23,7 +23,8 @@ A sparse logical matrix of assignments. When you supply
 within a \code{sceptre_object}. The output is a sparse logical matrix, with gRNAs
 in the rows and cells in the columns. A given entry of the matrix is set to
 \code{TRUE} if the given gRNA is assigned to the given cell (and \code{FALSE}
-otherwise).
+otherwise). When you supply \code{vector_id} at import, each row gives the
+assignments for one vector.
 }
 \details{
 When using the "maximum" assignment strategy, exactly one gRNA is assigned to

@@ -68,11 +68,9 @@ statistical analysis is to be conducted. See
 for more detailed information about this function.
 }
 \details{
-When you supply \code{vector_id} at import, sceptre sums counts for guides on
-each vector before building the design matrix. In formulas, \code{grna_n_umis}
-counts UMIs from mapped guides and \code{grna_n_nonzero} counts detected vectors.
-Maximum assignment uses each vector's share of the mapped UMIs.
-\code{\link[=get_cell_covariates]{get_cell_covariates()}} still reports totals across individual guides.
+With \code{vector_id}, formulas use the vector counts computed at import.
+See \code{\link[=get_cell_covariates]{get_cell_covariates()}} for the definitions of \code{grna_n_umis} and
+\code{grna_n_nonzero}.
 }
 \note{
 Every argument to this function is optional, but typically, users want

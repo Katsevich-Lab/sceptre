@@ -396,7 +396,13 @@ test_that("Cell Ranger import gives each vector one row spanning its gRNAs", {
             ))
         }
         object <- import(targets)
-        expect_setequal(rownames(get_grna_matrix(object)), targets$grna_id)
+        raw <- SingleCellExperiment::altExp(object@data, "grna")
+        expect_setequal(rownames(raw), targets$grna_id)
+        counts <- as.matrix(get_grna_matrix(object))
+        expect_identical(rownames(counts), unique(targets$vector_id))
+        covariates <- get_cell_covariates(object)
+        expect_equal(covariates$grna_n_umis, unname(colSums(counts)))
+        expect_equal(covariates$grna_n_nonzero, unname(colSums(counts > 0)))
         vectors <- object@grna_target_data_frame
         expect_identical(vectors$grna_id, unique(targets$vector_id))
         expect_identical(
@@ -422,11 +428,13 @@ test_that("Cell Ranger import gives each vector one row spanning its gRNAs", {
             resampling_mechanism = "permutations"
         )
         expect_identical(nrow(object@discovery_pairs), 2L)
-        counts <- as.matrix(get_analysis_grna_matrix(object))
+        expect_equal(as.matrix(get_grna_matrix(object)), counts)
         if (!use_ondisc) {
             memory_counts <- counts
+            memory_maxima <- object@import_grna_assignment_info
         } else {
             expect_equal(unname(counts), unname(memory_counts))
+            expect_equal(object@import_grna_assignment_info, memory_maxima)
         }
         expect_error(
             import(repeated),

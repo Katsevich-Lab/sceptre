@@ -25,8 +25,9 @@
 #' If you supply `vector_id`, give each mapped guide a nonempty vector ID.
 #' Guides on one vector must share a target and chromosome. For cis pairs,
 #' sceptre uses the smallest start and largest end on each vector.
-#' Import retains individual counts and annotations. [set_analysis_parameters()]
-#' sums counts by vector for analysis. With ondisc, the individual counts
+#' Import preserves the original guide counts and annotations and sums
+#' mapped counts by vector before computing cell covariates. Guides absent
+#' from the table contribute to no vector. With ondisc, individual counts
 #' stay on disk and the sparse vector counts are held in memory.
 #' @param moi a string indicating the MOI of the dataset, either "low" or
 #' "high".
@@ -124,14 +125,10 @@ import_data_memory <- function(
     ) |>
         invisible()
 
-    targets <- analysis_targets(grna_target_data_frame)
-    if ("vector_id" %in% names(grna_target_data_frame)) {
-        grna_matrix <- prepare_vector_guides(grna_matrix)
-    }
-
     processed_inputs <- process_covariates_and_matrices(
         response_matrix = response_matrix,
         grna_matrix = grna_matrix,
+        grna_target_data_frame = grna_target_data_frame,
         extra_covariates = extra_covariates,
         response_names = response_names
     )
@@ -141,8 +138,8 @@ import_data_memory <- function(
         grna_matrix = processed_inputs$grna_matrix,
         covariate_data_frame = processed_inputs$covariate_data_frame,
         moi = moi,
-        grna_target_data_frame = grna_target_data_frame,
-        targets = targets
+        targets = processed_inputs$targets,
+        vectors = processed_inputs$vectors
     )
 }
 
@@ -164,14 +161,10 @@ import_data_use_ondisc <- function(
         extra_covariates
     ) |>
         invisible()
-    targets <- analysis_targets(grna_target_data_frame)
-    if ("vector_id" %in% names(grna_target_data_frame)) {
-        grna_matrix <- prepare_vector_guides(grna_matrix)
-    }
-
     processed_inputs <- process_covariates_and_matrices(
         response_matrix = response_matrix,
         grna_matrix = grna_matrix,
+        grna_target_data_frame = grna_target_data_frame,
         extra_covariates = extra_covariates,
         response_names = response_names
     )
@@ -214,8 +207,8 @@ import_data_use_ondisc <- function(
         grna_matrix = out$grna_matrix,
         covariate_data_frame = covariate_data_frame,
         moi = moi,
-        grna_target_data_frame = grna_target_data_frame,
-        targets = targets
+        targets = processed_inputs$targets,
+        vectors = processed_inputs$vectors
     )
 
     # add integer id
@@ -266,8 +259,9 @@ import_data_use_ondisc <- function(
 #' If you supply `vector_id`, give each mapped guide a nonempty vector ID.
 #' Guides on one vector must share a target and chromosome. For cis pairs,
 #' sceptre uses the smallest start and largest end on each vector.
-#' Import retains individual counts and annotations. [set_analysis_parameters()]
-#' sums counts by vector for analysis. With ondisc, the individual counts
+#' Import preserves the original guide counts and annotations and sums
+#' mapped counts by vector before computing cell covariates. Guides absent
+#' from the table contribute to no vector. With ondisc, individual counts
 #' stay on disk and the sparse vector counts are held in memory.
 #' @param extra_covariates (optional) a data frame containing extra covariates
 #' (e.g., batch, biological replicate) beyond those that `sceptre` can compute.
@@ -629,8 +623,14 @@ import_data_from_cellranger_use_ondisc <- function(
     ) |>
         invisible()
 
-    # 3. process the cellwise covariates
+    # ondisc computes summaries for individual guides. For vector screens
+    # replace those columns, including the maximum used for assignment.
+    vectors <- prepare_vectors(out$grna, grna_target_data_frame, targets)
     covariate_df <- out$cellwise_covariates
+    if (!is.null(vectors)) {
+        summaries <- compute_grna_covariates(vectors$counts)
+        covariate_df[, names(summaries)] <- summaries
+    }
     colnames(covariate_df) <- gsub(
         pattern = "gene",
         replacement = "response",
@@ -647,8 +647,8 @@ import_data_from_cellranger_use_ondisc <- function(
         grna_matrix = out$grna,
         covariate_data_frame = covariate_df,
         moi = moi,
-        grna_target_data_frame = grna_target_data_frame,
-        targets = targets
+        targets = targets,
+        vectors = vectors
     )
 
     # 5. add integer id
@@ -693,8 +693,9 @@ import_data_from_cellranger_use_ondisc <- function(
 #' If you supply `vector_id`, give each mapped guide a nonempty vector ID.
 #' Guides on one vector must share a target and chromosome. For cis pairs,
 #' sceptre uses the smallest start and largest end on each vector.
-#' Import retains individual counts and annotations. [set_analysis_parameters()]
-#' sums counts by vector for analysis. With ondisc, the individual counts
+#' Import preserves the original guide counts and annotations and sums
+#' mapped counts by vector before computing cell covariates. Guides absent
+#' from the table contribute to no vector. With ondisc, individual counts
 #' stay on disk and the sparse vector counts are held in memory.
 #' @param extra_covariates (optional) a data frame containing extra covariates
 #' (e.g., batch, biological replicate) beyond those that `sceptre` can compute.
@@ -796,8 +797,8 @@ init_sceptre_object <- function(
     grna_matrix,
     covariate_data_frame,
     moi,
-    grna_target_data_frame,
-    targets
+    targets,
+    vectors
 ) {
     # create sceptre_object
     sceptre_object <- methods::new("sceptre_object")
@@ -809,19 +810,8 @@ init_sceptre_object <- function(
     )
     covariate_data_frame$grna_feature_w_max_expression <- covariate_data_frame$grna_frac_umis_max_feature <- NULL
 
-    # Align annotations to the original count rows. Unmapped guides still
-    # contribute to raw cell totals but have no vector in the analysis.
-    guide_annotations <- NULL
-    if ("vector_id" %in% names(grna_target_data_frame)) {
-        guide_rows <- match(rownames(grna_matrix), grna_target_data_frame$grna_id)
-        guide_annotations <- S4Vectors::DataFrame(
-            grna_target_data_frame, check.names = FALSE
-        )[guide_rows, , drop = FALSE]
-        rownames(guide_annotations) <- rownames(grna_matrix)
-    }
-
     sceptre_object@data <- new_screen(
-        response_matrix, grna_matrix, covariate_data_frame, guide_annotations
+        response_matrix, grna_matrix, covariate_data_frame, vectors
     )
     sceptre_object@low_moi <- (moi == "low")
     sceptre_object@covariate_names <- sort(colnames(covariate_data_frame))
@@ -915,12 +905,19 @@ check_path_has_no_tilde <- function(file_path, arg_name) {
 process_covariates_and_matrices <- function(
     response_matrix,
     grna_matrix,
+    grna_target_data_frame,
     extra_covariates,
     response_names
 ) {
+    # Sum guides while the input is still in memory, before writing any ODMs.
+    targets <- analysis_targets(grna_target_data_frame)
+    if ("vector_id" %in% names(grna_target_data_frame)) {
+        grna_matrix <- prepare_vector_guides(grna_matrix)
+    }
+    vectors <- prepare_vectors(grna_matrix, grna_target_data_frame, targets)
     covariate_data_frame <- auto_compute_cell_covariates(
         response_matrix = response_matrix,
-        grna_matrix = grna_matrix,
+        grna_matrix = if (is.null(vectors)) grna_matrix else vectors$counts,
         extra_covariates = extra_covariates,
         response_names = if (identical(response_names, NA_character_)) {
             rownames(response_matrix)
@@ -939,13 +936,15 @@ process_covariates_and_matrices <- function(
     return(list(
         covariate_data_frame = covariate_data_frame,
         response_matrix = response_matrix,
-        grna_matrix = grna_matrix
+        grna_matrix = grna_matrix,
+        targets = targets,
+        vectors = vectors
     ))
 }
 
 
-# Combining repeated coordinates before computing raw totals keeps the guide
-# assay and vector sums consistent. Logical triplets combine with OR.
+# Combine repeated coordinates before summing rows. Logical triplets
+# combine with OR. Preserve explicit FALSE entries as numeric zeros.
 prepare_vector_guides <- function(grna_matrix) {
     if (methods::is(grna_matrix, "TsparseMatrix")) {
         grna_matrix <- methods::as(grna_matrix, "CsparseMatrix")
@@ -953,12 +952,11 @@ prepare_vector_guides <- function(grna_matrix) {
     if (methods::is(grna_matrix, "lMatrix")) {
         grna_matrix <- methods::as(grna_matrix, "dMatrix")
     }
-    grna_matrix
+    set_matrix_accessibility(grna_matrix, make_row_accessible = TRUE)
 }
 
 
-# Pair constructors need target spans as soon as import finishes, before
-# set_analysis_parameters() computes counts for the corresponding vectors.
+# Validate the mapping before writing files and keep one target per analysis row.
 analysis_targets <- function(grna_target_data_frame) {
     check_grna_ids_unique(grna_target_data_frame)
     if (!"vector_id" %in% names(grna_target_data_frame)) {
