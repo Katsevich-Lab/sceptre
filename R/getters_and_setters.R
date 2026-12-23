@@ -133,21 +133,21 @@ get_grna_assignments <- function(sceptre_object, apply_cellwise_qc = FALSE) {
             "`assign_grnas()` has not yet been called on the `sceptre_object`."
         )
     }
-    initial_grna_assignment_list <- sceptre_object@initial_grna_assignment_list
-    grna_ids <- names(initial_grna_assignment_list)
-    names(initial_grna_assignment_list) <- NULL
-    j <- unlist(initial_grna_assignment_list)
-    increment_vector(j, -1L)
-    l <- vapply(initial_grna_assignment_list, length, FUN.VALUE = integer(1))
-    p <- c(0L, cumsum(l))
-    mat <- Matrix::sparseMatrix(j = 1, p = c(0, 1), repr = "R")
-    mat@j <- j
-    mat@p <- p
-    mat@Dim <- c(
-        length(initial_grna_assignment_list),
-        get_grna_matrix(sceptre_object) |> ncol()
+
+    # Each guide's cell indices are sorted and unique. We can build one row
+    # per guide without allocating a guide index for every assignment.
+    assignments <- sceptre_object@initial_grna_assignment_list
+    mat <- methods::new(
+        "ngRMatrix",
+        # j lists the assigned cells in guide order, numbering cells from zero.
+        j = unlist(assignments, use.names = FALSE) - 1L,
+        # p marks the boundaries between guides in j. For example, guides
+        # with 2, 0 and 3 assigned cells give p = c(0, 2, 2, 5).
+        p = c(0L, cumsum(lengths(assignments, use.names = FALSE))),
+        Dim = c(length(assignments), ncol(get_grna_matrix(sceptre_object))),
+        Dimnames = list(names(assignments), NULL)
     )
-    rownames(mat) <- grna_ids
+
     if (apply_cellwise_qc) {
         if (!sceptre_object@functs_called[["run_qc"]]) {
             stop("QC has not yet been called on this sceptre_object.")
