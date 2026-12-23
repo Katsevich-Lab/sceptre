@@ -1,4 +1,4 @@
-# Five responses, so that two parallel workers each receive some of them
+# Use five eligible pairs so that both workers have responses to analyze.
 worker_error_object <- function() {
     inputs <- refactor_make_inputs()
     inputs$discovery_pairs <- data.frame(
@@ -36,14 +36,15 @@ test_that("a failing parallel worker reports its original error", {
 
 test_that("a parallel worker that exits without replying cannot drop results", {
     skip_on_os("windows")
-    # Isolate the broken socket from the test runner. BiocParallel can
-    # report another connection error when it cleans up the dead worker.
+    # Run the analysis in a separate R process so the test runner can
+    # check the outcome after one of the analysis workers dies.
     flag <- file.path(withr::local_tempdir(), "killed")
     object <- worker_error_object()
     job <- parallel::mcparallel({
         parent <- Sys.getpid()
         original <- perform_response_precomputation
         local_mocked_bindings(perform_response_precomputation = function(...) {
+            # Only the first worker to create the directory exits.
             if (
                 Sys.getpid() != parent && dir.create(flag, showWarnings = FALSE)
             ) {
@@ -51,14 +52,16 @@ test_that("a parallel worker that exits without replying cannot drop results", {
             }
             original(...)
         })
-        tryCatch(
+        # BiocParallel can warn that a worker did not reply before raising
+        # the error. A warning alone must never make this test pass.
+        suppressWarnings(tryCatch(
             suppressMessages(run_discovery_analysis(
                 object,
                 BPPARAM = BiocParallel::MulticoreParam(2),
                 print_progress = FALSE
             )),
             error = identity
-        )
+        ))
     })
     result <- parallel::mccollect(job)[[1L]]
     expect_true(file.exists(flag))

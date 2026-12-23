@@ -39,15 +39,17 @@ workers write progress updates when \code{print_progress = TRUE}.}
 
 \item{...}{optional method-specific additional arguments}
 
-\item{BPPARAM}{A BiocParallel backend. By default (\code{NULL}), sceptre runs
-serially. Use \code{BiocParallel::SerialParam()} for serial execution,
+\item{BPPARAM}{A \code{BiocParallelParam} object specifying the type and number
+of workers. The default (\code{NULL}) runs the analysis serially.
+Use \code{BiocParallel::SerialParam()} for serial execution,
 \code{BiocParallel::MulticoreParam(2)} for two forked workers on Linux or macOS,
 or \code{BiocParallel::SnowParam(2)} for two socket workers on any platform.
 Leave \code{resultdir} unset so BiocParallel returns results to sceptre.
-Set the analysis seed in \code{set_analysis_parameters()}. Each worker needs
-memory for its own data and permutation draws. Socket workers need the
-installed package. For disk-backed screens, workers must have access to
-the count files at the same paths.}
+Set the analysis seed in \code{set_analysis_parameters()}. By default, newly
+forked workers share the permutation draws. Socket workers and workers
+started in advance each need memory for their own copy of the draws.
+Socket workers need the installed package. For disk-backed screens,
+workers must have access to the count files at the same paths.}
 }
 \value{
 an updated \code{sceptre_object} in which the gRNA assignments have been

@@ -1,4 +1,5 @@
-# Report progress to the console or the batch log and return the current ID.
+# Return the ID at the current position. When requested, report progress
+# to the console in serial runs or to the batch's log file in parallel runs.
 get_id_from_idx <- function(
     response_idx,
     print_progress,
@@ -44,8 +45,7 @@ run_perm_test_in_memory <- function(
     grna_assignments,
     covariate_matrix,
     response_grna_group_pairs,
-    calibration_group_size,
-    seed,
+    synthetic_idxs,
     output_amount,
     resampling_approximation,
     B1,
@@ -80,8 +80,7 @@ run_perm_test_in_memory <- function(
         covariate_matrix <- covariate_matrix[all_nt_idxs, , drop = FALSE]
     }
 
-    # The sampler returns a C++ pointer that cannot cross processes.
-    # Recreate the same draws once per batch from the analysis seed.
+    # 2. define the function that tests a batch of responses
     analyze_given_response_ids <- function(batch, print_progress) {
         curr_response_ids <- batch$ids
         response_matrix <- open_worker_counts(response_matrix)
@@ -93,15 +92,12 @@ run_perm_test_in_memory <- function(
             grna_group_idxs,
             low_moi
         )
-        synthetic_idxs <- get_synthetic_permutation_idxs(
-            grna_assignments = grna_assignments,
-            B = B1 + B2 + B3,
-            calibration_check = calibration_check,
-            control_group_complement = control_group_complement,
-            calibration_group_size = calibration_group_size,
-            n_cells = length(cells_in_use),
-            seed = seed
-        )
+        # A worker that cannot share the original draws receives a list of
+        # sampler inputs instead. Generate the draws once for this batch.
+        if (is.list(synthetic_idxs)) {
+            synthetic_idxs$grna_assignments <- grna_assignments
+            synthetic_idxs <- do.call(get_synthetic_permutation_idxs, synthetic_idxs)
+        }
         precomp_out_list <- list()
         result_out_list <- vector(
             mode = "list",
@@ -205,8 +201,7 @@ run_perm_test_in_memory <- function(
         print_progress,
         log_dir,
         analysis_type,
-        control_group_complement = control_group_complement,
-        calibration_group_size = calibration_group_size,
+        synthetic_idxs = synthetic_idxs,
         response_matrix = counts_for_workers(
             response_matrix,
             BPPARAM,
@@ -226,11 +221,10 @@ run_perm_test_in_memory <- function(
         B2 = B2,
         B3 = B3,
         output_amount = output_amount,
-        side_code = side_code,
-        seed = seed
+        side_code = side_code
     )
 
-    # Combine the results and newly fitted models from each batch.
+    # Combine the test results and keep newly fitted models for later analyses.
     result <- lapply(res, function(chunk) chunk[["ret_pass_qc"]]) |>
         data.table::rbindlist(fill = TRUE)
     precomp_out_list <- lapply(res, function(chunk) {
@@ -320,7 +314,7 @@ run_crt_in_memory_v2 <- function(
                 expression_vector <- expression_vector[all_nt_idxs]
             }
 
-            # 4. if precomp is available, load
+            # 4. reuse a saved response model or fit it for the first time
             if (!is.null(response_precomputations[[response_id]])) {
                 response_precomp <- response_precomputations[[response_id]]
             } else {

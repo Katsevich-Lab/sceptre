@@ -65,8 +65,8 @@ jobs:
           sudo apt-get install -y libcurl4-openssl-dev libssl-dev
 
       - uses: r-lib/actions/setup-r-dependencies@v2
-        # R 4.6.0 defaults to Bioc 3.23. Linux needs the BiocParallel
-        # source build fix for BH 1.93 in Bioc 3.24 (Bioconductor/BiocParallel#291).
+        # R 4.6.0 defaults to Bioconductor 3.23. On Linux, BiocParallel
+        # needs the fix in 3.24 to compile with BH 1.93 (Bioconductor/BiocParallel#291).
         env:
           R_BIOC_VERSION: ${{ matrix.config.bioc }}
         with:

@@ -19,15 +19,17 @@
 #' to randomly assemble to form each negative control target
 #' @param print_progress (optional; default `TRUE`) a logical indicating whether
 #' to print progress updates
-#' @param BPPARAM A BiocParallel backend. By default (`NULL`), sceptre runs
-#' serially. Use `BiocParallel::SerialParam()` for serial execution,
+#' @param BPPARAM A `BiocParallelParam` object specifying the type and number
+#' of workers. The default (`NULL`) runs the analysis serially.
+#' Use `BiocParallel::SerialParam()` for serial execution,
 #' `BiocParallel::MulticoreParam(2)` for two forked workers on Linux or macOS,
 #' or `BiocParallel::SnowParam(2)` for two socket workers on any platform.
 #' Leave `resultdir` unset so BiocParallel returns results to sceptre.
-#' Set the analysis seed in `set_analysis_parameters()`. Each worker needs
-#' memory for its own data and permutation draws. Socket workers need the
-#' installed package. For disk-backed screens, workers must have access to
-#' the count files at the same paths.
+#' Set the analysis seed in `set_analysis_parameters()`. By default, newly
+#' forked workers share the permutation draws. Socket workers and workers
+#' started in advance each need memory for their own copy of the draws.
+#' Socket workers need the installed package. For disk-backed screens,
+#' workers must have access to the count files at the same paths.
 #' @param parallel Deprecated. Use `BPPARAM`. For compatibility, `TRUE` uses
 #' forked workers on Linux and macOS and socket workers on Windows.
 #' @param n_processors Deprecated. Set the worker count in `BPPARAM`.
@@ -105,9 +107,9 @@ run_calibration_check_pt_1 <- function(
     sceptre_object,
     n_calibration_pairs = NULL,
     calibration_group_size = NULL,
-    print_progress = TRUE,
-    log_dir = tempdir(),
-    BPPARAM = NULL
+    print_progress,
+    log_dir,
+    BPPARAM
 ) {
     # 0. advance function (if necessary), and check function call
     sceptre_object <- skip_assign_grnas_and_run_qc(
@@ -447,6 +449,29 @@ run_sceptre_analysis_high_level <- function(
     BPPARAM,
     log_dir
 ) {
+    # The permutation sampler stores its draws in C++ memory. When workers
+    # can share that memory, generate the draws once before starting them.
+    # Otherwise send the seed and settings so workers can reproduce the
+    # draws. They already receive the gRNA assignments for the tests, so
+    # we can leave that large list out of the sampler inputs we send.
+    if (sceptre_object@run_permutations) {
+        resampling_args <- list(
+            B = sceptre_object@B1 + sceptre_object@B2 + sceptre_object@B3,
+            calibration_check = calibration_check,
+            control_group_complement = sceptre_object@control_group_complement,
+            calibration_group_size = sceptre_object@calibration_group_size,
+            n_cells = length(sceptre_object@cells_in_use),
+            seed = sceptre_object@seed
+        )
+        if (can_share_memory(BPPARAM)) {
+            message("Generating permutation resamples.")
+            resampling_args$grna_assignments <- sceptre_object@grna_assignments
+            synthetic_idxs <- do.call(get_synthetic_permutation_idxs, resampling_args)
+            message(crayon::green(" \u2713"))
+        } else {
+            synthetic_idxs <- resampling_args
+        }
+    }
     gc() |> invisible()
 
     # initialize the args to pass
@@ -461,7 +486,6 @@ run_sceptre_analysis_high_level <- function(
         B1 = sceptre_object@B1,
         B2 = sceptre_object@B2,
         B3 = sceptre_object@B3,
-        seed = sceptre_object@seed,
         calibration_check = calibration_check,
         control_group_complement = sceptre_object@control_group_complement,
         side_code = sceptre_object@side_code,
@@ -476,9 +500,10 @@ run_sceptre_analysis_high_level <- function(
 
     # run the method
     out <- if (sceptre_object@run_permutations) {
-        args_to_pass$calibration_group_size <- sceptre_object@calibration_group_size
+        args_to_pass$synthetic_idxs <- synthetic_idxs
         do.call(what = "run_perm_test_in_memory", args = args_to_pass)
     } else {
+        args_to_pass$seed <- sceptre_object@seed
         do.call(what = "run_crt_in_memory_v2", args = args_to_pass)
     }
 

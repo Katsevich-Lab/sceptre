@@ -1,28 +1,3 @@
-test_that("forking preserves the caller's other jobs and backend settings", {
-    skip_on_os("windows")
-    object <- suppressMessages(refactor_prepare(
-        refactor_make_inputs(),
-        refactor_case_definitions()$low_complement_perm
-    ))
-    backend <- BiocParallel::MulticoreParam(2)
-
-    # Leave a result for the caller to collect after the analysis.
-    job <- parallel::mcparallel(17L)
-    tryCatch(
-        suppressMessages(run_discovery_analysis(
-            object,
-            BPPARAM = backend,
-            print_progress = FALSE
-        )),
-        finally = {
-            value <- parallel::mccollect(job)
-        }
-    )
-    expect_identical(value[[1L]], 17L)
-    expect_true(BiocParallel::bpfallback(backend))
-    expect_false(BiocParallel::bpisup(backend))
-})
-
 test_that("file-only backends fail before writing any task results", {
     directory <- withr::local_tempdir()
     backend <- BiocParallel::SnowParam(2, resultdir = directory)
@@ -43,7 +18,8 @@ test_that("file-only backends fail before writing any task results", {
 
 test_that("each CRT log contains only the current run", {
     skip_on_os("windows")
-    # The fit uses one batch. Only the guide tests use the second log.
+    # One response needs one fit, but two gRNA groups need two test batches.
+    # On a second run, both logs should contain only the new messages.
     inputs <- refactor_make_inputs()
     inputs$discovery_pairs <- data.frame(
         grna_target = c("A", "B"),

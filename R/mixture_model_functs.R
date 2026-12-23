@@ -46,6 +46,7 @@ assign_grnas_to_cells_mixture <- function(
         make_row_accessible = TRUE
     )
 
+    # 3. define the function that assigns a batch of gRNAs to cells
     analyze_given_grna_ids <- function(batch, print_progress) {
         curr_grna_ids <- batch$ids
         grna_matrix <- open_worker_counts(grna_matrix)
@@ -77,8 +78,10 @@ assign_grnas_to_cells_mixture <- function(
             stats::setNames(curr_grna_ids)
     }
 
-    # The design matrix is ready. Leave the formula and its environment
-    # out of the inputs sent to workers.
+    # 4. run the assignments and combine the batches in gRNA order
+    # We built the design matrix in step 1. Workers only need the three
+    # thresholds from the settings below. Sending the formula too could
+    # copy other objects from the R session where the user created it.
     assignments <- run_batches(
         grna_ids,
         analyze_given_grna_ids,

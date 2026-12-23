@@ -18,9 +18,10 @@ jobs:
       matrix:
         config:
           - {os: macOS-latest,   r: 'release'}
-          # Linux builds BiocParallel from source. Bioc 3.24 includes the
-          # BH 1.93 fix (Bioconductor/BiocParallel#291). R 4.5 needs older BH.
-          # When oldrel becomes R 4.6, move the Bioc setting there and drop the BH pin.
+          # On Linux, BiocParallel needs the fix in Bioconductor 3.24 to
+          # compile with BH 1.93 (Bioconductor/BiocParallel#291). R 4.5
+          # needs an older BH. When oldrel reaches R 4.6, use Bioconductor
+          # 3.24 there and remove the BH pin.
           - {os: ubuntu-latest,  r: 'release', bioc: '3.24'}
           - os: ubuntu-latest
             r: 'oldrel-1'

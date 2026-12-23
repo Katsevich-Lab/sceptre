@@ -49,8 +49,10 @@ S4 read_mtx(const std::string& path, bool transpose) {
     stop(path + ": " + e.what());
   }
 
-  // sort the entries by column, then by row, and get the column pointers
-  // Let tatami infer the types because the template parameter order varies by version.
+  // Sort entries by column and then by row, and get the column pointers.
+  // Bioconductor 3.24 ships a version of tatami that changed the order
+  // of the template parameters of compress_sparse_triplets(). Let the
+  // compiler infer the types so this works with both versions of tatami.
   auto p = tatami::compress_sparse_triplets(n_cols, vals, cols, rows);
   // a dgCMatrix may not repeat a row within a column: Matrix functions would
   // then disagree about the value, so reject repeated entries

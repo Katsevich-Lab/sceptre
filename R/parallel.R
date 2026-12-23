@@ -1,6 +1,7 @@
-# Keep the original positional arguments and translate them once at entry.
-# NULL means serial execution throughout the analysis, including automatic
-# guide assignment when users go straight to an analysis function.
+# Users can specify how to run an analysis with BPPARAM or with the
+# deprecated parallel and n_processors arguments. Convert either form
+# to a BiocParallelParam object for parallel execution or NULL for
+# serial execution.
 resolve_bpparam <- function(
     BPPARAM,
     parallel,
@@ -53,15 +54,18 @@ resolve_bpparam <- function(
         return(BPPARAM)
     }
 
-    # Apply the fraction exactly once. Older parallelly versions do not
-    # accept a fraction argument, and newer ones read the option themselves.
     if (identical(n_processors, "auto")) {
+        # By default, sceptre uses half the available physical cores.
         fraction <- getOption("parallelly.availableCores.fraction", 0.5)
-        cores <- withr::with_options(
+
+        # Newer versions of parallelly apply the fraction automatically.
+        # Temporarily set it to 1 so we get the full count on all versions.
+        available_cores <- withr::with_options(
             list(parallelly.availableCores.fraction = 1),
             parallelly::availableCores(logical = FALSE)
         )
-        n_processors <- max(1L, floor(cores * fraction))
+
+        n_processors <- max(1L, floor(available_cores * fraction))
     }
     if (.Platform$OS.type == "windows") {
         return(BiocParallel::SnowParam(workers = as.integer(n_processors)))
@@ -70,8 +74,21 @@ resolve_bpparam <- function(
 }
 
 
-# A serialized ondisc matrix loses its C++ row pointer. Send the backing
-# file path so each worker can open the counts once per batch.
+# Can the analysis use data already in this R session's memory?
+# By default, MulticoreParam forks workers when bplapply() starts, so
+# they inherit that memory. A pool started earlier or created with
+# fallback = FALSE receives copies of the inputs through sockets.
+can_share_memory <- function(BPPARAM) {
+    is.null(BPPARAM) ||
+        (methods::is(BPPARAM, "MulticoreParam") &&
+            !BiocParallel::bpisup(BPPARAM) &&
+            BiocParallel::bpfallback(BPPARAM))
+}
+
+
+# Return the counts a worker needs, or the file path for disk-backed counts.
+# Copying an ondisc matrix to another R session loses the C++ pointer it
+# uses to read rows. Each worker can open the same file by name instead.
 counts_for_workers <- function(counts, BPPARAM, response_ids = NULL) {
     if (is.null(BPPARAM)) {
         return(counts)
@@ -80,9 +97,12 @@ counts_for_workers <- function(counts, BPPARAM, response_ids = NULL) {
         return(counts@h5_file)
     }
 
-    # Limit the copy sent to each worker when at most half the responses
-    # are needed. For larger sets avoid making another large matrix here.
-    if (!is.null(response_ids) && length(response_ids) <= nrow(counts) / 2) {
+    # Selecting rows creates a second matrix. Only make that copy if it
+    # cuts the number of rows we send to each worker by at least half.
+    if (
+        !is.null(response_ids) && length(response_ids) <= nrow(counts) / 2 &&
+            !can_share_memory(BPPARAM)
+    ) {
         return(methods::as(
             counts[as.character(response_ids), , drop = FALSE],
             "RsparseMatrix"
@@ -92,7 +112,7 @@ counts_for_workers <- function(counts, BPPARAM, response_ids = NULL) {
 }
 
 
-# Accept the matrix or file path returned by counts_for_workers().
+# Open disk-backed counts once per batch. In-memory counts are ready to use.
 open_worker_counts <- function(counts) {
     if (is.character(counts)) {
         return(ondisc::initialize_odm_from_backing_file(counts))
@@ -101,8 +121,8 @@ open_worker_counts <- function(counts) {
 }
 
 
-# Keep consecutive IDs together so combining batches preserves the serial
-# order of assignments, cached fits and results with tied p-values.
+# Split the IDs into consecutive batches. Joining the results in batch
+# order preserves the order of pairs with equal p-values.
 partition_ids <- function(ids, workers) {
     if (workers <= 1L || length(ids) <= 1L) {
         return(list(ids))
@@ -112,9 +132,8 @@ partition_ids <- function(ids, workers) {
 }
 
 
-# The batch functions are nested inside the analyses. Give them only the
-# named inputs in ... so a socket worker never receives the enclosing
-# analysis, its backend, or a second copy of the counts.
+# Run FUN on batches of response or gRNA IDs and return one result per
+# batch, in order. Serial analyses process all IDs in a single batch.
 run_batches <- function(
     ids,
     FUN,
@@ -125,15 +144,25 @@ run_batches <- function(
     ...,
     n_fit_batches = 0L
 ) {
+    # R functions can carry along variables from the function in which
+    # they were defined. Sending all of them to each worker could copy
+    # the entire screen. Give FUN only the inputs named in ... and
+    # access to the functions in sceptre.
     environment(FUN) <- list2env(list(...), parent = environment(run_batches))
     if (is.null(BPPARAM)) {
         return(list(FUN(list(ids = ids), print_progress)))
     }
 
-    # When R keeps source references they can include whole package files.
+    # R sometimes stores the original source code alongside a function,
+    # including the entire file in which it was defined. Remove this extra
+    # information before sending the function to workers to save memory.
     FUN <- utils::removeSource(FUN)
+
     workers <- BiocParallel::bpnworkers(BPPARAM)
     groups <- partition_ids(ids, workers)
+
+    # Give each batch a separate file so workers never write to the same
+    # log at the same time.
     paths <- rep(list(NULL), length(groups))
     if (print_progress) {
         directory <- file.path(log_dir, "sceptre_logs")
@@ -145,8 +174,9 @@ run_batches <- function(
             directory,
             paste0(analysis_type, "_", seq_along(groups), ".out")
         )
-        # Keep this run's CRT fit messages. The guide tests can need more
-        # logs than the fits, so clear any additional logs from prior runs.
+        # The conditional randomization test first fits models by response,
+        # then tests pairs by gRNA group. Keep the first step's logs and
+        # clear any extra files the second step will use.
         file.create(paths[seq_along(paths) > n_fit_batches])
         if (n_fit_batches == 0L) {
             message(
@@ -160,22 +190,10 @@ run_batches <- function(
         groups,
         paths
     )
-    # Transient fork workers collect unrelated mcparallel() jobs. Use
-    # BiocParallel's regular pool for this call, preserving serial fallback
-    # for a single worker or a nested call.
-    options <- BiocParallel::bpoptions()
-    if (
-        methods::is(BPPARAM, "MulticoreParam") &&
-            workers > 1L &&
-            BiocParallel::bpschedule(BPPARAM)
-    ) {
-        options <- BiocParallel::bpoptions(fallback = FALSE)
-    }
     BiocParallel::bplapply(
         batches,
         FUN,
         print_progress = print_progress,
-        BPPARAM = BPPARAM,
-        BPOPTIONS = options
+        BPPARAM = BPPARAM
     )
 }
