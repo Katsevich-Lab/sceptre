@@ -180,8 +180,8 @@ import_data_use_ondisc <- function(
     grna_matrix <- processed_inputs$grna_matrix
     covariate_data_frame <- processed_inputs$covariate_data_frame
 
-    # ondisc converts each guide count to an integer before writing. Even
-    # when their sum is integral, truncating individual counts changes it.
+    # ondisc stores guide counts as integers. Reject values it would change
+    # so the saved guide counts add up to the vector counts in memory.
     if (!is.null(processed_inputs$vectors)) {
         counts <- grna_matrix@x
         if (any(!is.finite(counts)) || any(counts != trunc(counts)) ||
@@ -917,8 +917,8 @@ process_covariates_and_matrices <- function(
     targets <- analysis_targets(grna_target_data_frame)
     if ("vector_id" %in% names(grna_target_data_frame) &&
         !methods::is(grna_matrix, "odm")) {
-        # Preserve both triangles of square matrices. Compress duplicate
-        # entries before numeric conversion so repeated TRUEs count once.
+        # Keep every entry even if the matrix looks symmetric. Combine
+        # repeated TRUEs at the same guide and cell before converting to 0s and 1s.
         grna_matrix <- methods::as(grna_matrix, "generalMatrix") |>
             methods::as("RsparseMatrix") |>
             methods::as("dMatrix")
@@ -954,7 +954,8 @@ process_covariates_and_matrices <- function(
 }
 
 
-# Validate the mapping before writing files and keep one target per analysis row.
+# Check the target table before writing files. Return one row per guide
+# or, when vector_id is supplied, one row per vector.
 analysis_targets <- function(grna_target_data_frame) {
     # Repeating a guide in the table can double its contribution to a vector.
     guide_ids <- grna_target_data_frame$grna_id
@@ -977,8 +978,8 @@ analysis_targets <- function(grna_target_data_frame) {
 }
 
 
-# Match the order of the vector counts. Guide-specific annotations would
-# otherwise give a vector multiple rows when we join it to response pairs.
+# Ignore guide-specific fields such as spacer sequence. Otherwise two
+# different spacers on one vector could cause us to test the same pair twice.
 collapse_grna_target_data_frame <- function(grna_target_data_frame) {
     guides <- as.data.frame(grna_target_data_frame)
     targets <- dplyr::distinct(guides, vector_id, grna_target)
@@ -986,8 +987,8 @@ collapse_grna_target_data_frame <- function(grna_target_data_frame) {
         stop("`vector_id` must be nested within `grna_target`.")
     }
 
-    # construct_cis_pairs() takes the outermost coordinates of each target.
-    # Taking them within vectors first preserves that span on one chromosome.
+    # construct_cis_pairs() uses the midpoint between the smallest start
+    # and largest end. Keep both coordinates even if they come from different guides.
     if ("chr" %in% names(guides)) {
         locations <- dplyr::distinct(guides, vector_id, chr)
         if (anyDuplicated(locations$vector_id)) {
