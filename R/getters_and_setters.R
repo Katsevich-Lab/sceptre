@@ -133,20 +133,19 @@ get_grna_assignments <- function(sceptre_object, apply_cellwise_qc = FALSE) {
             "`assign_grnas()` has not yet been called on the `sceptre_object`."
         )
     }
-    initial_grna_assignment_list <- sceptre_object@initial_grna_assignment_list
-    mat <- Matrix::sparseMatrix(
-        i = rep(
-            seq_along(initial_grna_assignment_list),
-            lengths(initial_grna_assignment_list)
-        ),
-        j = unlist(initial_grna_assignment_list, use.names = FALSE),
-        dims = c(
-            length(initial_grna_assignment_list),
-            get_grna_matrix(sceptre_object) |> ncol()
-        ),
-        dimnames = list(names(initial_grna_assignment_list), NULL),
-        repr = "R"
+
+    # Each guide's cell indices are sorted and unique. Build the compressed
+    # rows directly because sparseMatrix() expands them to triplets first.
+    # Matrix uses zero-based column indices and cumulative row offsets.
+    assignments <- sceptre_object@initial_grna_assignment_list
+    mat <- methods::new(
+        "ngRMatrix",
+        j = unlist(assignments, use.names = FALSE) - 1L,
+        p = c(0L, cumsum(lengths(assignments, use.names = FALSE))),
+        Dim = c(length(assignments), ncol(get_grna_matrix(sceptre_object))),
+        Dimnames = list(names(assignments), NULL)
     )
+
     if (apply_cellwise_qc) {
         if (!sceptre_object@functs_called[["run_qc"]]) {
             stop("QC has not yet been called on this sceptre_object.")

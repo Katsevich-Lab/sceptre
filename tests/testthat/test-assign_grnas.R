@@ -421,6 +421,29 @@ test_that("assign_grnas method=threshold moi=high", {
     )
 })
 
+test_that("get_grna_assignments() keeps empty rows and columns before QC", {
+    inputs <- refactor_make_inputs()
+    counts <- inputs$high_grna_matrix
+    # Leave one guide and the last cell without assignments.
+    counts["a2", ] <- 1
+    counts[, ncol(counts)] <- 1
+    inputs$high_grna_matrix <- counts
+    object <- refactor_prepare(
+        inputs, refactor_case_definitions()$high_perm, assignment_threshold = 40
+    )
+
+    expected <- counts >= 40
+    colnames(expected) <- NULL
+    assignments <- get_grna_assignments(object)
+    expect_s4_class(assignments, "ngRMatrix")
+    expect_true(methods::validObject(assignments))
+    expect_identical(as.matrix(assignments), expected)
+    expect_identical(
+        as.matrix(get_grna_assignments(object, apply_cellwise_qc = TRUE)),
+        expected[, object@cells_in_use]
+    )
+})
+
 test_that("assign_grnas method=mixture moi=high", {
     set.seed(1312)
     num_guides <- 3
