@@ -28,7 +28,7 @@ to keep only cells that passed cellwise QC.
 
 Use \code{\link[=get_result]{get_result()}} after running a calibration check, power check or
 discovery analysis. Set \code{analysis} to the name of the step you ran,
-for example \code{get_result(fit, analysis = "run_discovery_analysis")}.
+for example \code{get_result(sceptre_object, analysis = "run_discovery_analysis")}.
 
 For older objects with both count matrices in memory, see
 \code{\link[=updateObject,sceptre_object-method]{updateObject()}}. For disk-backed

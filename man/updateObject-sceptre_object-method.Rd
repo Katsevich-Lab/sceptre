@@ -29,18 +29,19 @@ We plan to provide a separate converter for
 before the next release.
 
 For a standalone RDS that contains its counts, run
-\code{fit <- sceptre::updateObject(readRDS("fit.rds"))}. To keep the
-upgrade, save the returned object with \code{saveRDS(fit, "fit-upgraded.rds")}.
+\code{sceptre_object <- sceptre::updateObject(readRDS("fit.rds"))}. To keep the
+upgrade, save the returned object with
+\code{saveRDS(sceptre_object, "fit-upgraded.rds")}.
 The update leaves the source file intact.
 }
 \examples{
 data("lowmoi_example_data")
-fit <- import_data(
+sceptre_object <- import_data(
   response_matrix = lowmoi_example_data$response_matrix,
   grna_matrix = lowmoi_example_data$grna_matrix,
   grna_target_data_frame = lowmoi_example_data$grna_target_data_frame,
   moi = "low"
 )
 # A current object needs no upgrade.
-identical(updateObject(fit), fit)
+identical(updateObject(sceptre_object), sceptre_object)
 }
