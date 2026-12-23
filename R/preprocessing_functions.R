@@ -1,19 +1,24 @@
+# Group in-memory counts by feature (row) or cell (column) so the C++
+# routines can read one feature or cell at a time. Leave disk-backed
+# counts in their original format.
 set_matrix_accessibility <- function(matrix_in, make_row_accessible = TRUE) {
     if (methods::is(matrix_in, "odm")) {
         return(matrix_in)
     }
-    # convert to a general double-precision matrix in compressed sparse row or
-    # column format
+
     if (is.matrix(matrix_in)) {
-        # a base R matrix: convert in one step; as() would store a (nearly)
-        # symmetric square matrix as one triangle only
+        # Converting to RsparseMatrix or CsparseMatrix can store only one
+        # triangle of a symmetric or nearly symmetric matrix. Our C++ routines
+        # read only the stored entries, so request a general sparse matrix
+        # that stores counts on both sides of the diagonal.
         return(Matrix::.m2sparse(
             matrix_in,
             if (make_row_accessible) "dgR" else "dgC"
         ))
     }
-    # a sparse matrix: each step returns its input unchanged if it is already in
-    # that form
+
+    # For sparse inputs, group entries by row or column first so Matrix
+    # combines repeated entries before converting logical values to numbers.
     matrix_in <- methods::as(
         matrix_in,
         if (make_row_accessible) "RsparseMatrix" else "CsparseMatrix"

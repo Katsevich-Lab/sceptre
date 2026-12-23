@@ -134,13 +134,15 @@ get_grna_assignments <- function(sceptre_object, apply_cellwise_qc = FALSE) {
         )
     }
 
-    # Each guide's cell indices are sorted and unique. Build the compressed
-    # rows directly because sparseMatrix() expands them to triplets first.
-    # Matrix uses zero-based column indices and cumulative row offsets.
+    # Each guide's cell indices are sorted and unique. We can build one row
+    # per guide without allocating a guide index for every assignment.
     assignments <- sceptre_object@initial_grna_assignment_list
     mat <- methods::new(
         "ngRMatrix",
+        # j lists the assigned cells in guide order, numbering cells from zero.
         j = unlist(assignments, use.names = FALSE) - 1L,
+        # p marks the boundaries between guides in j. For example, guides
+        # with 2, 0 and 3 assigned cells give p = c(0, 2, 2, 5).
         p = c(0L, cumsum(lengths(assignments, use.names = FALSE))),
         Dim = c(length(assignments), ncol(get_grna_matrix(sceptre_object))),
         Dimnames = list(names(assignments), NULL)

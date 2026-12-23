@@ -421,10 +421,12 @@ test_that("assign_grnas method=threshold moi=high", {
     )
 })
 
-test_that("get_grna_assignments() keeps empty rows and columns before QC", {
+test_that("get_grna_assignments() matches thresholding before and after QC", {
     inputs <- refactor_make_inputs()
     counts <- inputs$high_grna_matrix
-    # Leave one guide and the last cell without assignments.
+    # The 0.99.1 comparisons record only assigned guide-cell pairs. Leave
+    # one guide and the last cell unassigned so this test catches a missing
+    # row or trailing column even when all assigned pairs are correct.
     counts["a2", ] <- 1
     counts[, ncol(counts)] <- 1
     inputs$high_grna_matrix <- counts

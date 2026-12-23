@@ -1,4 +1,6 @@
 test_that("conversion sums repeated triplets and reads stored FALSE as 0", {
+    # Triplet format keeps the two counts at (1, 1) separate until
+    # conversion. The result should include both counts, giving 1 + 2 = 3.
     repeated <- Matrix::sparseMatrix(
         i = c(1, 1, 2),
         j = c(1, 1, 2),
@@ -6,6 +8,9 @@ test_that("conversion sums repeated triplets and reads stored FALSE as 0", {
         dims = c(2, 2),
         repr = "T"
     )
+
+    # A comparison such as grna_counts >= 5 can leave an explicit FALSE
+    # in a sparse matrix. That entry must count as zero.
     stored_false <- Matrix::sparseMatrix(
         i = c(1, 2),
         j = c(1, 2),
