@@ -22,8 +22,6 @@ test_that("different guide annotations give one target span and count per vector
     annotation <- SummarizedExperiment::rowData(raw)
     expect_identical(annotation$spacer, c("b", "c", "a"))
     expect_identical(annotation$vector_id, c("vA", "vA", "vZ"))
-    expect_equal(get_cell_covariates(object)$grna_n_umis, c(7, 5))
-    expect_equal(get_cell_covariates(object)$grna_n_nonzero, c(1, 1))
     expect_equal(
         as.matrix(get_grna_matrix(object)),
         rbind(vZ = c(c1 = 0, c2 = 5), vA = c(c1 = 7, c2 = 0))
@@ -38,26 +36,47 @@ test_that("different guide annotations give one target span and count per vector
     )
     expect_identical(cis$response_id, "r1")
 
-    # A guide row repeated in the mapping would count g1 twice.
-    repeated <- rbind(targets, targets[2, ])
-    expect_error(import_data(response, guides, repeated, "high"), "Repeated IDs: g1")
-    directory <- withr::local_tempdir()
-    expect_error(
-        import_data(response, guides, repeated, "high",
-            use_ondisc = TRUE, directory_to_write = directory
-        ),
-        "Repeated IDs: g1"
+    # The two guides have different spacers but define a single test.
+    fit <- set_analysis_parameters(
+        object, discovery_pairs = cis, grna_integration_strategy = "singleton",
+        resampling_mechanism = "permutations", formula_object = ~1
     )
-    expect_length(list.files(directory), 0L)
+    expect_identical(nrow(fit@discovery_pairs), 1L)
+})
 
-    conflict <- targets
-    conflict$grna_target[3] <- "B"
-    expect_error(import_data(response, guides, conflict, "high"), "nested")
-    conflict <- targets
-    conflict$vector_id[3] <- NA_character_
-    expect_error(import_data(response, guides, conflict, "high"), "vector_id")
-    targets$chr[3] <- "chr2"
-    expect_error(import_data(response, guides, targets, "high"), "same chromosome")
+test_that("dense and sparse logical guides give the same vector counts", {
+    # The repeated TRUE for g1 represents one detection. The stored FALSE
+    # for g2 must contribute zero.
+    guides <- Matrix::sparseMatrix(
+        i = c(1, 1, 2, 2), j = c(1, 1, 1, 2), x = c(TRUE, TRUE, FALSE, TRUE),
+        dimnames = list(c("g1", "g2"), NULL), repr = "T"
+    )
+    targets <- data.frame(grna_id = c("g1", "g2"), grna_target = "A", vector_id = "v")
+    for (input in list(guides, as.matrix(guides))) {
+        object <- import_data(rbind(r1 = 1:2), input, targets, "low")
+        expect_equal(as.numeric(get_grna_matrix(object)["v", ]), c(1, 1))
+    }
+})
+
+test_that("import rejects ambiguous mappings before writing files", {
+    guides <- rbind(g1 = 1:2, g2 = 2:1)
+    response <- rbind(r1 = 1:2, r2 = 2:1)
+    targets <- data.frame(grna_id = c("g1", "g2"), grna_target = "A")
+    directory <- withr::local_tempdir()
+    import <- function(mapping) {
+        import_data(response, guides, mapping, "high",
+            use_ondisc = TRUE, directory_to_write = directory
+        )
+    }
+
+    # Repeated guide IDs are invalid even without a vector column.
+    expect_error(import(rbind(targets, targets)), "Repeated IDs: g1, g2")
+    targets$vector_id <- "v"
+    expect_error(import(rbind(targets, targets[1, ])), "Repeated IDs: g1")
+    expect_error(import(transform(targets, vector_id = NA_character_)), "vector_id")
+    expect_error(import(transform(targets, grna_target = c("A", "B"))), "nested")
+    expect_error(import(transform(targets, chr = c("chr1", "chr2"))), "same chromosome")
+    expect_length(list.files(directory), 0L)
 })
 
 test_that("unmapped counts stay on the screen and out of vector analysis", {
@@ -94,11 +113,10 @@ test_that("unmapped counts stay on the screen and out of vector analysis", {
         screen, formula_object = ~ grna_n_umis + grna_n_nonzero,
         discovery_pairs = data.frame(grna_target = "A", response_id = "r1")
     )
-    expect_equal(unname(fit@covariate_matrix[, "grna_n_umis"]), covariates$grna_n_umis)
-    expect_equal(unname(fit@covariate_matrix[, "grna_n_nonzero"]), covariates$grna_n_nonzero)
+    for (name in c("grna_n_umis", "grna_n_nonzero")) {
+        expect_equal(unname(fit@covariate_matrix[, name]), covariates[[name]])
+    }
     expect_output(show(fit), "targeting vectors")
-    expect_equal(get_cell_covariates(fit), covariates)
-    expect_equal(get_grna_matrix(fit), counts)
     raw <- SingleCellExperiment::altExp(fit@data, "grna")
     expect_equal(unname(as.matrix(SummarizedExperiment::assay(raw, "counts"))), unname(guides))
 
@@ -117,7 +135,8 @@ test_that("unmapped counts stay on the screen and out of vector analysis", {
     reset <- set_analysis_parameters(assigned, formula_object = ~1)
     fit <- assign_grnas(reset, method = "thresholding", threshold = 5)
     expect_equal(which(as.matrix(get_grna_assignments(fit))["vA", ]), 1:2)
-    expect_equal(get_grna_matrix(fit), get_grna_matrix(screen))
+    expect_equal(get_grna_matrix(fit), counts)
+    expect_equal(get_cell_covariates(fit), covariates)
     panels <- plot_assign_grnas(fit, grnas_to_plot = "vA", return_indiv_plots = TRUE)
     expect_identical(panels[[1]]$labels$y, "vector count")
     expect_equal(sort(panels[[1]]$data$g), sort(guides["g1", ] + guides["g2", ]))

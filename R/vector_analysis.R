@@ -36,6 +36,7 @@ collapse_grna_matrix <- function(grna_matrix, vector_id, vector_ids) {
         return(sum_ondisc_guides(grna_matrix, mapped, index, vector_ids))
     }
 
+    # Each column selects the vector that receives that guide's counts.
     membership <- Matrix::sparseMatrix(
         i = index, j = mapped, x = 1,
         dims = c(length(vector_ids), nrow(grna_matrix)),

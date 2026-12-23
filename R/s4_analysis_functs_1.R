@@ -5,11 +5,6 @@
 #' \href{https://timothy-barry.github.io/sceptre-book/set-analysis-parameters.html}{Chapter 2 of the manual}
 #' for more detailed information about this function.
 #'
-#' @details
-#' With `vector_id`, formulas use the vector counts computed at import.
-#' See [get_cell_covariates()] for the definitions of `grna_n_umis` and
-#' `grna_n_nonzero`.
-#'
 #' @note Every argument to this function is optional, but typically, users want
 #' to specify `discovery_pairs` at minimum.
 #'

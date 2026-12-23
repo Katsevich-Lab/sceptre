@@ -15,7 +15,7 @@
 #'
 #' The screen is a [SingleCellExperiment::SingleCellExperiment]. Use
 #' [get_response_matrix()] for response counts, [get_grna_matrix()] for
-#' gRNA or vector counts and [get_cell_covariates()] for each cell's covariates.
+#' gRNA counts and [get_cell_covariates()] for the covariates of each cell.
 #'
 #' After [assign_grnas()], [get_grna_assignments()] returns assignments for
 #' all cells by default. After [run_qc()], set `apply_cellwise_qc = TRUE`

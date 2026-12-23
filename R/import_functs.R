@@ -19,16 +19,19 @@
 #' in columns. The matrix should be of type `"matrix"`, `"dgCMatrix"`,
 #' `"dgRMatrix"`, or `"dgTMatrix"`. The row names of the matrix should give the
 #' gRNA IDs. The column names, when supplied, should give the cell IDs.
-#' @param grna_target_data_frame a data frame with one row per mapped gRNA.
-#' Give each `grna_id` one `grna_target`. Use `"non-targeting"` for controls.
-#' Optional columns `chr`, `start` and `end` give the target coordinates.
-#' If you supply `vector_id`, give each mapped guide a nonempty vector ID.
-#' Guides on one vector must share a target and chromosome. For cis pairs,
-#' sceptre uses the smallest start and largest end on each vector.
-#' Import preserves the original guide counts and annotations and sums
-#' mapped counts by vector before computing cell covariates. Guides absent
-#' from the table contribute to no vector. With ondisc, individual counts
-#' stay on disk and the sparse vector counts are held in memory.
+#' @param grna_target_data_frame a data frame containing columns `grna_id` and
+#' `grna_target` mapping each individual gRNA to its target. Non-targeting gRNAs
+#' should be assigned a label of "non-targeting". Optionally,
+#' `grna_target_data_frame` can contain columns `chr`, `start`, and `end`,
+#' giving the chromosome, start coordinate, and end coordiante, respectively, of
+#' each gRNA. Additionally, `grna_target_data_frame` can contain the column
+#' `vector_id` specifying the vector to which a given gRNA belongs.
+#' List each `grna_id` at most once. With `vector_id`, supply a nonempty ID
+#' for every listed guide. Guides on one vector must share a target and
+#' chromosome. For cis pairs, sceptre uses their smallest start and largest end.
+#' Import retains the original guides and sums mapped counts by vector
+#' before computing cell covariates. Guides absent from the table contribute
+#' to no vector. With ondisc, the sparse vector matrix stays in memory.
 #' @param moi a string indicating the MOI of the dataset, either "low" or
 #' "high".
 #' @param extra_covariates (optional) a data frame containing extra covariates
@@ -116,6 +119,7 @@ import_data_memory <- function(
     extra_covariates,
     response_names
 ) {
+    #  perform initial check
     check_import_data_inputs(
         response_matrix,
         grna_matrix,
@@ -125,6 +129,7 @@ import_data_memory <- function(
     ) |>
         invisible()
 
+    # process covariates and matrices
     processed_inputs <- process_covariates_and_matrices(
         response_matrix = response_matrix,
         grna_matrix = grna_matrix,
@@ -138,7 +143,7 @@ import_data_memory <- function(
         grna_matrix = processed_inputs$grna_matrix,
         covariate_data_frame = processed_inputs$covariate_data_frame,
         moi = moi,
-        targets = processed_inputs$targets,
+        grna_target_data_frame = processed_inputs$targets,
         vectors = processed_inputs$vectors
     )
 }
@@ -153,6 +158,7 @@ import_data_use_ondisc <- function(
     response_names,
     directory_to_write
 ) {
+    #  perform initial check
     check_import_data_inputs(
         response_matrix,
         grna_matrix,
@@ -161,6 +167,8 @@ import_data_use_ondisc <- function(
         extra_covariates
     ) |>
         invisible()
+
+    # process covariates and matrices
     processed_inputs <- process_covariates_and_matrices(
         response_matrix = response_matrix,
         grna_matrix = grna_matrix,
@@ -174,7 +182,7 @@ import_data_use_ondisc <- function(
 
     # ondisc converts each guide count to an integer before writing. Even
     # when their sum is integral, truncating individual counts changes it.
-    if ("vector_id" %in% names(grna_target_data_frame)) {
+    if (!is.null(processed_inputs$vectors)) {
         counts <- grna_matrix@x
         if (any(!is.finite(counts)) || any(counts != trunc(counts)) ||
             any(counts < 0 | counts > .Machine$integer.max)) {
@@ -207,7 +215,7 @@ import_data_use_ondisc <- function(
         grna_matrix = out$grna_matrix,
         covariate_data_frame = covariate_data_frame,
         moi = moi,
-        targets = processed_inputs$targets,
+        grna_target_data_frame = processed_inputs$targets,
         vectors = processed_inputs$vectors
     )
 
@@ -253,16 +261,14 @@ import_data_use_ondisc <- function(
 #' `barcodes.tsv.gz`).
 #' @param moi a string indicating the MOI of the dataset, either "low" or
 #' "high".
-#' @param grna_target_data_frame a data frame with one row per mapped gRNA.
-#' Give each `grna_id` one `grna_target`. Use `"non-targeting"` for controls.
-#' Optional columns `chr`, `start` and `end` give the target coordinates.
-#' If you supply `vector_id`, give each mapped guide a nonempty vector ID.
-#' Guides on one vector must share a target and chromosome. For cis pairs,
-#' sceptre uses the smallest start and largest end on each vector.
-#' Import preserves the original guide counts and annotations and sums
-#' mapped counts by vector before computing cell covariates. Guides absent
-#' from the table contribute to no vector. With ondisc, individual counts
-#' stay on disk and the sparse vector counts are held in memory.
+#' @param grna_target_data_frame a data frame containing columns `grna_id` and
+#' `grna_target` mapping each individual gRNA to its target. Non-targeting gRNAs
+#' should be assigned a label of "non-targeting". Optionally,
+#' `grna_target_data_frame` can contain columns `chr`, `start`, and `end`,
+#' giving the chromosome, start coordinate, and end coordiante, respectively, of
+#' each gRNA. Additionally, `grna_target_data_frame` can contain the column
+#' `vector_id` specifying the vector to which a given gRNA belongs.
+#' See [import_data()] for guide ID requirements and vector counts.
 #' @param extra_covariates (optional) a data frame containing extra covariates
 #' (e.g., batch, biological replicate) beyond those that `sceptre` can compute.
 #' If row names are supplied and cell barcodes are retained, the row names must
@@ -603,8 +609,8 @@ import_data_from_cellranger_use_ondisc <- function(
     extra_covariates,
     directory_to_write
 ) {
-    # Passing the target table to ondisc would sum guides irreversibly.
-    # Check the mapping first, then ask ondisc to write individual guides.
+    # 1. Check the mapping before writing files. Passing it to ondisc
+    # would replace the original guide counts with vector sums.
     targets <- analysis_targets(grna_target_data_frame)
     directory_to_write <- prepare_directory_to_write(directory_to_write)
     out <- ondisc::create_odm_from_cellranger(
@@ -623,8 +629,8 @@ import_data_from_cellranger_use_ondisc <- function(
     ) |>
         invisible()
 
-    # ondisc computes summaries for individual guides. For vector screens
-    # replace those columns, including the maximum used for assignment.
+    # 3. For vector screens, replace ondisc's guide summaries, including
+    # the maximum used for assignment.
     vectors <- prepare_vectors(out$grna, grna_target_data_frame, targets)
     covariate_df <- out$cellwise_covariates
     if (!is.null(vectors)) {
@@ -647,7 +653,7 @@ import_data_from_cellranger_use_ondisc <- function(
         grna_matrix = out$grna,
         covariate_data_frame = covariate_df,
         moi = moi,
-        targets = targets,
+        grna_target_data_frame = targets,
         vectors = vectors
     )
 
@@ -687,16 +693,14 @@ import_data_from_cellranger_use_ondisc <- function(
 #' "gene_name" column) of this file.
 #' @param moi a string indicating the MOI of the dataset, either "low" or
 #' "high".
-#' @param grna_target_data_frame a data frame with one row per mapped gRNA.
-#' Give each `grna_id` one `grna_target`. Use `"non-targeting"` for controls.
-#' Optional columns `chr`, `start` and `end` give the target coordinates.
-#' If you supply `vector_id`, give each mapped guide a nonempty vector ID.
-#' Guides on one vector must share a target and chromosome. For cis pairs,
-#' sceptre uses the smallest start and largest end on each vector.
-#' Import preserves the original guide counts and annotations and sums
-#' mapped counts by vector before computing cell covariates. Guides absent
-#' from the table contribute to no vector. With ondisc, individual counts
-#' stay on disk and the sparse vector counts are held in memory.
+#' @param grna_target_data_frame a data frame containing columns `grna_id` and
+#' `grna_target` mapping each individual gRNA to its target. Non-targeting gRNAs
+#' should be assigned a label of "non-targeting". Optionally,
+#' `grna_target_data_frame` can contain columns `chr`, `start`, and `end`,
+#' giving the chromosome, start coordinate, and end coordiante, respectively, of
+#' each gRNA. Additionally, `grna_target_data_frame` can contain the column
+#' `vector_id` specifying the vector to which a given gRNA belongs.
+#' See [import_data()] for guide ID requirements and vector counts.
 #' @param extra_covariates (optional) a data frame containing extra covariates
 #' (e.g., batch, biological replicate) beyond those that `sceptre` can compute.
 #'
@@ -797,7 +801,7 @@ init_sceptre_object <- function(
     grna_matrix,
     covariate_data_frame,
     moi,
-    targets,
+    grna_target_data_frame,
     vectors
 ) {
     # create sceptre_object
@@ -810,12 +814,13 @@ init_sceptre_object <- function(
     )
     covariate_data_frame$grna_feature_w_max_expression <- covariate_data_frame$grna_frac_umis_max_feature <- NULL
 
+    # set data fields
     sceptre_object@data <- new_screen(
         response_matrix, grna_matrix, covariate_data_frame, vectors
     )
     sceptre_object@low_moi <- (moi == "low")
     sceptre_object@covariate_names <- sort(colnames(covariate_data_frame))
-    sceptre_object@grna_target_data_frame <- targets |>
+    sceptre_object@grna_target_data_frame <- grna_target_data_frame |>
         dplyr::mutate(
             grna_id = as.character(grna_id),
             grna_target = as.character(grna_target)
@@ -909,11 +914,17 @@ process_covariates_and_matrices <- function(
     extra_covariates,
     response_names
 ) {
-    # Sum guides while the input is still in memory, before writing any ODMs.
     targets <- analysis_targets(grna_target_data_frame)
-    if ("vector_id" %in% names(grna_target_data_frame)) {
-        grna_matrix <- prepare_vector_guides(grna_matrix)
+    if ("vector_id" %in% names(grna_target_data_frame) &&
+        !methods::is(grna_matrix, "odm")) {
+        # Preserve both triangles of square matrices. Compress duplicate
+        # entries before numeric conversion so repeated TRUEs count once.
+        grna_matrix <- methods::as(grna_matrix, "generalMatrix") |>
+            methods::as("RsparseMatrix") |>
+            methods::as("dMatrix")
     }
+
+    # Sum guides before computing covariates or writing matrices to disk.
     vectors <- prepare_vectors(grna_matrix, grna_target_data_frame, targets)
     covariate_data_frame <- auto_compute_cell_covariates(
         response_matrix = response_matrix,
@@ -943,27 +954,23 @@ process_covariates_and_matrices <- function(
 }
 
 
-# Combine repeated coordinates before summing rows. Logical triplets
-# combine with OR. Preserve explicit FALSE entries as numeric zeros.
-prepare_vector_guides <- function(grna_matrix) {
-    if (methods::is(grna_matrix, "TsparseMatrix")) {
-        grna_matrix <- methods::as(grna_matrix, "CsparseMatrix")
-    }
-    if (methods::is(grna_matrix, "lMatrix")) {
-        grna_matrix <- methods::as(grna_matrix, "dMatrix")
-    }
-    set_matrix_accessibility(grna_matrix, make_row_accessible = TRUE)
-}
-
-
 # Validate the mapping before writing files and keep one target per analysis row.
 analysis_targets <- function(grna_target_data_frame) {
-    check_grna_ids_unique(grna_target_data_frame)
+    # Repeating a guide in the table can double its contribution to a vector.
+    guide_ids <- grna_target_data_frame$grna_id
+    repeated <- unique(guide_ids[duplicated(guide_ids)])
+    if (length(repeated) > 0L) {
+        stop(
+            "Each `grna_id` must appear only once in `grna_target_data_frame`. ",
+            "Repeated IDs: ", paste(repeated, collapse = ", ")
+        )
+    }
     if (!"vector_id" %in% names(grna_target_data_frame)) {
         return(grna_target_data_frame)
     }
-    ids <- grna_target_data_frame$vector_id
-    if (anyNA(ids) || any(!nzchar(as.character(ids)))) {
+
+    vector_ids <- grna_target_data_frame$vector_id
+    if (anyNA(vector_ids) || any(!nzchar(as.character(vector_ids)))) {
         stop("Each mapped guide must have a nonempty `vector_id`.")
     }
     collapse_grna_target_data_frame(grna_target_data_frame)

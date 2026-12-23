@@ -15,16 +15,15 @@ whether to return the gRNA-to-cell assignment matrix after cellwise QC has
 been applied (default \code{FALSE})}
 }
 \value{
-A sparse logical matrix of assignments. When you supply
-\code{vector_id} at import, each row represents a vector and has its ID.
+a sparse logical matrix containing the gRNA-to-cell assignments.
+If you supplied \code{vector_id} at import, each row gives one vector's assignments.
 }
 \description{
 \code{get_grna_assignments()} returns the gRNA-to-cell assignments contained
 within a \code{sceptre_object}. The output is a sparse logical matrix, with gRNAs
 in the rows and cells in the columns. A given entry of the matrix is set to
 \code{TRUE} if the given gRNA is assigned to the given cell (and \code{FALSE}
-otherwise). When you supply \code{vector_id} at import, each row gives the
-assignments for one vector.
+otherwise).
 }
 \details{
 When using the "maximum" assignment strategy, exactly one gRNA is assigned to

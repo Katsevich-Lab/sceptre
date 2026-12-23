@@ -67,11 +67,6 @@ statistical analysis is to be conducted. See
 \href{https://timothy-barry.github.io/sceptre-book/set-analysis-parameters.html}{Chapter 2 of the manual}
 for more detailed information about this function.
 }
-\details{
-With \code{vector_id}, formulas use the vector counts computed at import.
-See \code{\link[=get_cell_covariates]{get_cell_covariates()}} for the definitions of \code{grna_n_umis} and
-\code{grna_n_nonzero}.
-}
 \note{
 Every argument to this function is optional, but typically, users want
 to specify \code{discovery_pairs} at minimum.

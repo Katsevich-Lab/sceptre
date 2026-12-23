@@ -22,16 +22,14 @@ contain the files \code{matrix.mtx.gz} and \code{features.tsv.gz} (and optionall
 \item{moi}{a string indicating the MOI of the dataset, either "low" or
 "high".}
 
-\item{grna_target_data_frame}{a data frame with one row per mapped gRNA.
-Give each \code{grna_id} one \code{grna_target}. Use \code{"non-targeting"} for controls.
-Optional columns \code{chr}, \code{start} and \code{end} give the target coordinates.
-If you supply \code{vector_id}, give each mapped guide a nonempty vector ID.
-Guides on one vector must share a target and chromosome. For cis pairs,
-sceptre uses the smallest start and largest end on each vector.
-Import preserves the original guide counts and annotations and sums
-mapped counts by vector before computing cell covariates. Guides absent
-from the table contribute to no vector. With ondisc, individual counts
-stay on disk and the sparse vector counts are held in memory.}
+\item{grna_target_data_frame}{a data frame containing columns \code{grna_id} and
+\code{grna_target} mapping each individual gRNA to its target. Non-targeting gRNAs
+should be assigned a label of "non-targeting". Optionally,
+\code{grna_target_data_frame} can contain columns \code{chr}, \code{start}, and \code{end},
+giving the chromosome, start coordinate, and end coordiante, respectively, of
+each gRNA. Additionally, \code{grna_target_data_frame} can contain the column
+\code{vector_id} specifying the vector to which a given gRNA belongs.
+See \code{\link[=import_data]{import_data()}} for guide ID requirements and vector counts.}
 
 \item{extra_covariates}{(optional) a data frame containing extra covariates
 (e.g., batch, biological replicate) beyond those that \code{sceptre} can compute.

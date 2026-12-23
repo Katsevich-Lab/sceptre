@@ -1,19 +1,24 @@
 #' Data getter functions
 #'
-#' Retrieve the count matrices and cell covariates used for analysis.
+#' The data getter functions (i.e., `get_response_matrix()`,
+#' `get_grna_matrix()`, `get_cell_covariates()`) return of a specified data
+#' field from a `sceptre_object`.
 #'
 #' @param sceptre_object a `sceptre_object`
 #'
 #' @return
-#' `get_response_matrix()` returns the response count matrix.
+#' `get_response_matrix()` returns the response matrix contained within a
+#' `sceptre_object`.
 #'
-#' `get_grna_matrix()` returns one row per gRNA. If you supplied `vector_id`
-#' at import, it returns one row per vector, with counts summed over its guides.
+#' `get_grna_matrix()` returns the gRNA matrix contained within a
+#' `sceptre_object`.
 #'
-#' `get_cell_covariates()` returns one row per cell. For each column of
-#' `get_grna_matrix()`, `grna_n_umis` gives the total count and
-#' `grna_n_nonzero` counts detected rows (counts greater than 0.5).
-#' Two detected guides on one vector count as one detected vector.
+#' `get_cell_covariates()` returns the cell covariate data frame contained
+#' within a `sceptre_object`.
+#'
+#' If you supplied `vector_id` at import, `get_grna_matrix()` returns one row
+#' per vector, summed over its guides. In `get_cell_covariates()`, `grna_n_umis`
+#' gives the total across vectors and `grna_n_nonzero` counts detected vectors.
 #'
 #' In-memory count matrices use the screen's shared cell IDs as column
 #' names. Legacy ondisc matrices retain their stored names.
@@ -85,8 +90,7 @@ get_screen_counts <- function(experiment) {
 #' within a `sceptre_object`. The output is a sparse logical matrix, with gRNAs
 #' in the rows and cells in the columns. A given entry of the matrix is set to
 #' `TRUE` if the given gRNA is assigned to the given cell (and `FALSE`
-#' otherwise). When you supply `vector_id` at import, each row gives the
-#' assignments for one vector.
+#' otherwise).
 #'
 #' When using the "maximum" assignment strategy, exactly one gRNA is assigned to
 #' a given cell. In other words, each column of the gRNA-to-cell assignment
@@ -98,8 +102,8 @@ get_screen_counts <- function(experiment) {
 #' whether to return the gRNA-to-cell assignment matrix after cellwise QC has
 #' been applied (default `FALSE`)
 #'
-#' @return A sparse logical matrix of assignments. When you supply
-#' `vector_id` at import, each row represents a vector and has its ID.
+#' @return a sparse logical matrix containing the gRNA-to-cell assignments.
+#' If you supplied `vector_id` at import, each row gives one vector's assignments.
 #' @export
 #' @examples
 #' data(highmoi_example_data)

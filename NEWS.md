@@ -1,8 +1,6 @@
 # sceptre development version
 
--   With `vector_id`, sceptre preserves individual guide counts and annotations and sums counts by vector at import. `get_grna_matrix()` returns one row per vector. `get_cell_covariates()` reports total vector UMIs and the number of detected vectors. Previously, in-memory import discarded individual counts and `import_data(use_ondisc = TRUE)` could analyze guides separately.
--   The import functions now reject repeated `grna_id` values in `grna_target_data_frame`. Repeated rows could inflate vector counts. When guides on one vector have different annotations, sceptre now tests each vector-response pair once and uses the full target span for cis pairs.
-
+-   Import now rejects repeated `grna_id` values in the target table. With `vector_id`, sceptre retains individual guide counts and annotations, sums counts by vector before computing cell covariates, and tests each vector-response pair once in both in-memory and disk-backed analyses.
 -   `sceptre_object` stores the input matrices and cell covariates in a `SingleCellExperiment`. The existing getters remain available.
 -   `get_response_matrix()` and `get_grna_matrix()` return the same column names for in-memory counts. When no input supplies cell IDs, sceptre assigns `"cell_1"`, `"cell_2"`, ... in column order.
 -   Use `sceptre::updateObject()` to upgrade a supported older object with both count matrices in memory.

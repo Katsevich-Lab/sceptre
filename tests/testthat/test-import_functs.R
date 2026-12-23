@@ -368,34 +368,28 @@ test_that("explicit sequential cell IDs are checked before computing covariates"
     }
 })
 
-test_that("Cell Ranger import gives each vector one row spanning its gRNAs", {
+test_that("Cell Ranger imports agree on vector counts and maximum assignment inputs", {
     inputs <- get_cellranger_test_inputs()
     targets <- inputs$grna_target_data_frame
-    # Keep each non-targeting guide separate and group the rest by target.
     targets$vector_id <- ifelse(
-        targets$grna_target == "non-targeting",
-        targets$grna_id,
+        targets$grna_target == "non-targeting", targets$grna_id,
         paste0(targets$grna_target, "_v1")
     )
-    repeated <- rbind(targets, targets[1L, ])
-    modes <- if (requireNamespace("ondisc", quietly = TRUE)) {
-        c(FALSE, TRUE)
-    } else {
-        FALSE
+    directory <- withr::local_tempdir()
+    import <- function(mapping, backed) {
+        suppressMessages(import_data_from_cellranger(
+            inputs$directories, "high", mapping, use_ondisc = backed,
+            directory_to_write = directory
+        ))
     }
-    for (use_ondisc in modes) {
-        import <- function(grna_target_data_frame) {
-            suppressMessages(import_data_from_cellranger(
-                directories = inputs$directories,
-                moi = "high",
-                grna_target_data_frame = grna_target_data_frame,
-                use_ondisc = use_ondisc,
-                directory_to_write = if (use_ondisc) {
-                    withr::local_tempdir(.local_envir = parent.frame(2L))
-                }
-            ))
-        }
-        object <- import(targets)
+
+    repeated <- rbind(targets, targets[1L, ])
+    for (backed in c(FALSE, TRUE)) {
+        if (backed && !requireNamespace("ondisc", quietly = TRUE)) next
+        expect_error(import(repeated, backed), "Repeated IDs", fixed = TRUE)
+        expect_length(list.files(directory), 0L)
+
+        object <- import(targets, backed)
         raw <- SingleCellExperiment::altExp(object@data, "grna")
         expect_setequal(rownames(raw), targets$grna_id)
         counts <- as.matrix(get_grna_matrix(object))
@@ -403,43 +397,15 @@ test_that("Cell Ranger import gives each vector one row spanning its gRNAs", {
         covariates <- get_cell_covariates(object)
         expect_equal(covariates$grna_n_umis, unname(colSums(counts)))
         expect_equal(covariates$grna_n_nonzero, unname(colSums(counts > 0)))
-        vectors <- object@grna_target_data_frame
-        expect_identical(vectors$grna_id, unique(targets$vector_id))
-        expect_identical(
-            vectors$start,
-            as.vector(tapply(targets$start, targets$vector_id, min)[
-                vectors$grna_id
-            ])
-        )
-        expect_identical(
-            vectors$end,
-            as.vector(tapply(targets$end, targets$vector_id, max)[
-                vectors$grna_id
-            ])
-        )
-        # Singleton integration should test each pair just once.
-        object <- set_analysis_parameters(
-            object,
-            discovery_pairs = data.frame(
-                grna_target = vectors$grna_target[1:2],
-                response_id = rownames(get_response_matrix(object))[1:2]
-            ),
-            grna_integration_strategy = "singleton",
-            resampling_mechanism = "permutations"
-        )
-        expect_identical(nrow(object@discovery_pairs), 2L)
-        expect_equal(as.matrix(get_grna_matrix(object)), counts)
-        if (!use_ondisc) {
-            memory_counts <- counts
+
+        # Sum the original guides independently as a reference for both modes.
+        if (!backed) {
+            guides <- as.matrix(SummarizedExperiment::assay(raw, "counts"))
+            expected <- rowsum(guides[targets$grna_id, ], targets$vector_id, reorder = FALSE)
             memory_maxima <- object@import_grna_assignment_info
         } else {
-            expect_equal(unname(counts), unname(memory_counts))
             expect_equal(object@import_grna_assignment_info, memory_maxima)
         }
-        expect_error(
-            import(repeated),
-            paste("Repeated IDs:", targets$grna_id[1L]),
-            fixed = TRUE
-        )
+        expect_equal(unname(counts), unname(expected))
     }
 })
