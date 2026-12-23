@@ -18,8 +18,11 @@ jobs:
       matrix:
         config:
           - {os: macOS-latest,   r: 'release'}
-          - {os: ubuntu-latest,   r: 'release'}
-          - {os: ubuntu-latest,   r: 'oldrel-1'}
+          # Linux builds BiocParallel from source. Bioc 3.24 includes the
+          # BH 1.93 fix (Bioconductor/BiocParallel#291). R 4.5 needs older BH.
+          # When oldrel becomes R 4.6, move the Bioc setting there and drop the BH pin.
+          - {os: ubuntu-latest,  r: 'release', bioc: '3.24'}
+          - {os: ubuntu-latest,  r: 'oldrel-1', bh: 'BH@1.90.0-1'}
           - {os: windows-latest, r: 'release'}
 
     env:
@@ -68,7 +71,11 @@ jobs:
           Rscript -e "remotes::install_github('timothy-barry/ondisc')"
 
       - uses: r-lib/actions/setup-r-dependencies@v2
+        env:
+          R_BIOC_VERSION: ${{ matrix.config.bioc }}
         with:
-          extra-packages: rcmdcheck
+          extra-packages: |
+            rcmdcheck
+            ${{ matrix.config.bh }}
 
       - uses: r-lib/actions/check-r-package@v2

@@ -28,7 +28,7 @@ jobs:
       matrix:
         config:
           - {os: macos-latest, tolerance: '1e-8', informational: false}
-          - {os: ubuntu-latest, tolerance: '1e-6', informational: true}
+          - {os: ubuntu-latest, tolerance: '1e-6', informational: true, bioc: '3.24'}
 
     env:
       NOT_CRAN: true
@@ -65,6 +65,10 @@ jobs:
           sudo apt-get install -y libcurl4-openssl-dev libssl-dev
 
       - uses: r-lib/actions/setup-r-dependencies@v2
+        # R 4.6.0 defaults to Bioc 3.23. Linux needs the BiocParallel
+        # source build fix for BH 1.93 in Bioc 3.24 (Bioconductor/BiocParallel#291).
+        env:
+          R_BIOC_VERSION: ${{ matrix.config.bioc }}
         with:
           dependencies: '"hard"'
           extra-packages: |
