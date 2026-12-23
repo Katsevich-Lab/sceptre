@@ -1,4 +1,5 @@
-# helper function
+# Return the ID at the current position. When requested, report progress
+# to the console in serial runs or to the batch's log file in parallel runs.
 get_id_from_idx <- function(
     response_idx,
     print_progress,
@@ -7,7 +8,6 @@ get_id_from_idx <- function(
     gc_multiple = 200L,
     feature = "response",
     str = "Analyzing pairs containing ",
-    parallel = FALSE,
     f_name = NULL
 ) {
     if (
@@ -25,7 +25,7 @@ get_id_from_idx <- function(
             length(response_ids),
             ")\n"
         )
-        if (parallel) {
+        if (!is.null(f_name)) {
             write(x = msg, file = f_name, append = TRUE)
         } else {
             message(msg, appendLF = FALSE)
@@ -53,15 +53,12 @@ run_perm_test_in_memory <- function(
     B3,
     calibration_check,
     control_group_complement,
-    n_nonzero_trt_thresh,
-    n_nonzero_cntrl_thresh,
     side_code,
     low_moi,
     response_precomputations,
     cells_in_use,
     print_progress,
-    parallel,
-    n_processors,
+    BPPARAM,
     log_dir,
     analysis_type
 ) {
@@ -73,15 +70,6 @@ run_perm_test_in_memory <- function(
     } else {
         NA
     }
-    grna_group_idxs <- grna_assignments$grna_group_idxs
-    indiv_nt_grna_idxs <- grna_assignments$indiv_nt_grna_idxs
-    n_cells_orig <- ncol(response_matrix)
-    get_idx_f <- get_idx_vector_factory(
-        calibration_check,
-        indiv_nt_grna_idxs,
-        grna_group_idxs,
-        low_moi
-    )
     response_ids <- unique(response_grna_group_pairs$response_id)
     fit_parametric_curve <- (resampling_approximation == "skew_normal")
 
@@ -92,19 +80,23 @@ run_perm_test_in_memory <- function(
         covariate_matrix <- covariate_matrix[all_nt_idxs, , drop = FALSE]
     }
 
-    # 2. define function to loop subset of response IDs
-    analyze_given_response_ids <- function(curr_response_ids, proc_id = NULL) {
-        if (parallel && print_progress) {
-            f_name <- paste0(
-                get_log_dir(log_dir),
-                analysis_type,
-                "_",
-                proc_id,
-                ".out"
-            )
-            file.create(f_name) |> invisible()
-        } else {
-            f_name <- NULL
+    # 2. define the function that tests a batch of responses
+    analyze_given_response_ids <- function(batch, print_progress) {
+        curr_response_ids <- batch$ids
+        response_matrix <- open_worker_counts(response_matrix)
+        all_nt_idxs <- grna_assignments$all_nt_idxs
+        grna_group_idxs <- grna_assignments$grna_group_idxs
+        get_idx_f <- get_idx_vector_factory(
+            calibration_check,
+            grna_assignments$indiv_nt_grna_idxs,
+            grna_group_idxs,
+            low_moi
+        )
+        # A worker that cannot share the original draws receives a list of
+        # sampler inputs instead. Generate the draws once for this batch.
+        if (is.list(synthetic_idxs)) {
+            synthetic_idxs$grna_assignments <- grna_assignments
+            synthetic_idxs <- do.call(get_synthetic_permutation_idxs, synthetic_idxs)
         }
         precomp_out_list <- list()
         result_out_list <- vector(
@@ -117,8 +109,7 @@ run_perm_test_in_memory <- function(
                 response_idx,
                 print_progress,
                 curr_response_ids,
-                parallel = parallel,
-                f_name = f_name
+                f_name = batch$path
             )
 
             # 3. load the expressions of the current response
@@ -203,43 +194,37 @@ run_perm_test_in_memory <- function(
         ))
     }
 
-    # 3. partition the response IDs
-    partitioned_response_ids <- partition_response_ids(
-        response_ids = response_ids,
-        parallel = parallel,
-        n_processors = n_processors
+    res <- run_batches(
+        response_ids,
+        analyze_given_response_ids,
+        BPPARAM,
+        print_progress,
+        log_dir,
+        analysis_type,
+        synthetic_idxs = synthetic_idxs,
+        response_matrix = counts_for_workers(
+            response_matrix,
+            BPPARAM,
+            response_ids
+        ),
+        covariate_matrix = covariate_matrix,
+        cells_in_use = cells_in_use,
+        response_precomputations = response_precomputations,
+        response_grna_group_pairs = response_grna_group_pairs,
+        grna_assignments = grna_assignments,
+        subset_to_nt_cells = subset_to_nt_cells,
+        run_outer_regression = run_outer_regression,
+        calibration_check = calibration_check,
+        low_moi = low_moi,
+        fit_parametric_curve = fit_parametric_curve,
+        B1 = B1,
+        B2 = B2,
+        B3 = B3,
+        output_amount = output_amount,
+        side_code = side_code
     )
 
-    # 4. run the analysis
-    if (!parallel) {
-        res <- lapply(partitioned_response_ids, analyze_given_response_ids)
-    } else {
-        message("Running ", analysis_type, " in parallel.")
-        log_file_pattern <- paste0(analysis_type, "_*.out")
-        if (print_progress) {
-            message(
-                "Change directories to ",
-                crayon::blue(get_log_dir(log_dir)),
-                " and view the files ",
-                crayon::blue(log_file_pattern),
-                " for progress updates."
-            )
-        }
-        res <- parallel::mclapply(
-            seq_along(partitioned_response_ids),
-            function(proc_id) {
-                analyze_given_response_ids(
-                    partitioned_response_ids[[proc_id]],
-                    proc_id
-                )
-            },
-            mc.cores = length(partitioned_response_ids)
-        )
-        check_worker_results(res)
-        message(crayon::green(" \u2713"))
-    }
-
-    # 5. combine and sort result
+    # Combine the test results and keep newly fitted models for later analyses.
     result <- lapply(res, function(chunk) chunk[["ret_pass_qc"]]) |>
         data.table::rbindlist(fill = TRUE)
     precomp_out_list <- lapply(res, function(chunk) {
@@ -268,15 +253,12 @@ run_crt_in_memory_v2 <- function(
     B3,
     calibration_check,
     control_group_complement,
-    n_nonzero_trt_thresh,
-    n_nonzero_cntrl_thresh,
     side_code,
     low_moi,
     response_precomputations,
     cells_in_use,
     print_progress,
-    parallel,
-    n_processors,
+    BPPARAM,
     log_dir,
     analysis_type,
     seed
@@ -289,15 +271,6 @@ run_crt_in_memory_v2 <- function(
     } else {
         NA
     }
-    grna_group_idxs <- grna_assignments$grna_group_idxs
-    indiv_nt_grna_idxs <- grna_assignments$indiv_nt_grna_idxs
-    n_cells_orig <- ncol(response_matrix)
-    get_idx_f <- get_idx_vector_factory(
-        calibration_check,
-        indiv_nt_grna_idxs,
-        grna_group_idxs,
-        low_moi
-    )
     response_ids <- unique(response_grna_group_pairs$response_id)
     fit_parametric_curve <- (resampling_approximation == "skew_normal")
 
@@ -308,23 +281,16 @@ run_crt_in_memory_v2 <- function(
         covariate_matrix <- covariate_matrix[all_nt_idxs, , drop = FALSE]
     }
 
+    response_matrix <- counts_for_workers(
+        response_matrix,
+        BPPARAM,
+        response_ids
+    )
+
     # 2. define the run precomputation function
-    run_precomp_on_given_responses <- function(
-        curr_response_ids,
-        proc_id = NULL
-    ) {
-        if (parallel && print_progress) {
-            f_name <- paste0(
-                get_log_dir(log_dir),
-                analysis_type,
-                "_",
-                proc_id,
-                ".out"
-            )
-            file.create(f_name) |> invisible()
-        } else {
-            f_name <- NULL
-        }
+    run_precomp_on_given_responses <- function(batch, print_progress) {
+        curr_response_ids <- batch$ids
+        n_cells_orig <- ncol(response_matrix)
         precomp_out_list <- list()
 
         for (response_idx in seq_along(curr_response_ids)) {
@@ -333,8 +299,7 @@ run_crt_in_memory_v2 <- function(
                 print_progress,
                 curr_response_ids,
                 str = "Running precomputation on ",
-                parallel = parallel,
-                f_name = f_name
+                f_name = batch$path
             )
 
             # 3. load the expressions of the current response
@@ -349,7 +314,7 @@ run_crt_in_memory_v2 <- function(
                 expression_vector <- expression_vector[all_nt_idxs]
             }
 
-            # 4. # if precomp is available, load
+            # 4. reuse a saved response model or fit it for the first time
             if (!is.null(response_precomputations[[response_id]])) {
                 response_precomp <- response_precomputations[[response_id]]
             } else {
@@ -366,41 +331,23 @@ run_crt_in_memory_v2 <- function(
     }
 
     # 5. update the response precomputations (if applicable)
+    n_fit_batches <- 0L
     if (run_outer_regression) {
-        partitioned_response_ids <- partition_response_ids(
-            response_ids = response_ids,
-            parallel = parallel,
-            n_processors = n_processors
+        res <- run_batches(
+            response_ids,
+            run_precomp_on_given_responses,
+            BPPARAM,
+            print_progress,
+            log_dir,
+            analysis_type,
+            response_matrix = response_matrix,
+            covariate_matrix = covariate_matrix,
+            cells_in_use = cells_in_use,
+            subset_to_nt_cells = subset_to_nt_cells,
+            all_nt_idxs = all_nt_idxs,
+            response_precomputations = response_precomputations
         )
-        if (!parallel) {
-            res <- lapply(
-                partitioned_response_ids,
-                run_precomp_on_given_responses
-            )
-        } else {
-            message("Running ", analysis_type, " in parallel.")
-            log_file_pattern <- paste0(analysis_type, "_*.out")
-            if (print_progress) {
-                message(
-                    "Change directories to ",
-                    crayon::blue(get_log_dir(log_dir)),
-                    " and view the files ",
-                    crayon::blue(log_file_pattern),
-                    " for progress updates."
-                )
-            }
-            res <- parallel::mclapply(
-                seq_along(partitioned_response_ids),
-                function(proc_id) {
-                    run_precomp_on_given_responses(
-                        partitioned_response_ids[[proc_id]],
-                        proc_id
-                    )
-                },
-                mc.cores = length(partitioned_response_ids)
-            )
-            check_worker_results(res)
-        }
+        n_fit_batches <- length(res)
         precomp_out_list <- purrr::flatten(res)
         response_precomputations <- c(
             response_precomputations,
@@ -409,16 +356,19 @@ run_crt_in_memory_v2 <- function(
     }
 
     # 6. define the function to analyze the pairs
-    perform_association_analysis <- function(curr_grna_groups, proc_id) {
+    perform_association_analysis <- function(batch, print_progress) {
+        curr_grna_groups <- batch$ids
+        all_nt_idxs <- grna_assignments$all_nt_idxs
+        get_idx_f <- get_idx_vector_factory(
+            calibration_check,
+            grna_assignments$indiv_nt_grna_idxs,
+            grna_assignments$grna_group_idxs,
+            low_moi
+        )
         result_out_list <- vector(
             mode = "list",
             length = length(curr_grna_groups)
         )
-        f_name <- if (parallel && print_progress) {
-            paste0(get_log_dir(log_dir), analysis_type, "_", proc_id, ".out")
-        } else {
-            NULL
-        }
 
         for (grna_group_idx in seq_along(curr_grna_groups)) {
             curr_grna_group <- get_id_from_idx(
@@ -426,8 +376,7 @@ run_crt_in_memory_v2 <- function(
                 print_progress,
                 curr_grna_groups,
                 feature = "gRNA group",
-                parallel = parallel,
-                f_name = f_name
+                f_name = batch$path
             )
 
             # 7. obtain the genes to analyze
@@ -485,27 +434,32 @@ run_crt_in_memory_v2 <- function(
 
     # 10. perform the association analyses
     grna_groups <- unique(response_grna_group_pairs$grna_group)
-    partitioned_grna_group_ids <- partition_response_ids(
-        response_ids = grna_groups,
-        parallel = parallel,
-        n_processors = n_processors
+    res <- run_batches(
+        grna_groups,
+        perform_association_analysis,
+        BPPARAM,
+        print_progress,
+        log_dir,
+        analysis_type,
+        n_fit_batches = n_fit_batches,
+        response_matrix = response_matrix,
+        covariate_matrix = covariate_matrix,
+        cells_in_use = cells_in_use,
+        response_precomputations = response_precomputations,
+        response_grna_group_pairs = response_grna_group_pairs,
+        grna_assignments = grna_assignments,
+        subset_to_nt_cells = subset_to_nt_cells,
+        run_outer_regression = run_outer_regression,
+        calibration_check = calibration_check,
+        low_moi = low_moi,
+        fit_parametric_curve = fit_parametric_curve,
+        B1 = B1,
+        B2 = B2,
+        B3 = B3,
+        output_amount = output_amount,
+        side_code = side_code,
+        seed = seed
     )
-    if (!parallel) {
-        res <- lapply(partitioned_grna_group_ids, perform_association_analysis)
-    } else {
-        res <- parallel::mclapply(
-            seq_along(partitioned_grna_group_ids),
-            function(proc_id) {
-                perform_association_analysis(
-                    partitioned_grna_group_ids[[proc_id]],
-                    proc_id
-                )
-            },
-            mc.cores = length(partitioned_grna_group_ids)
-        )
-        check_worker_results(res)
-        message(crayon::green(" \u2713"))
-    }
     result <- res |> data.table::rbindlist(fill = TRUE)
 
     return(list(

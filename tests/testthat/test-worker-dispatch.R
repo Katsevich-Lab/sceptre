@@ -1,0 +1,49 @@
+test_that("file-only backends fail before writing any task results", {
+    directory <- withr::local_tempdir()
+    backend <- BiocParallel::SnowParam(2, resultdir = directory)
+    object <- suppressMessages(refactor_prepare(
+        refactor_make_inputs(),
+        refactor_case_definitions()$low_complement_perm
+    ))
+    expect_error(
+        suppressMessages(run_discovery_analysis(
+            object,
+            print_progress = FALSE,
+            BPPARAM = backend
+        )),
+        "resultdir"
+    )
+    expect_length(list.files(directory), 0L)
+})
+
+test_that("each CRT log contains only the current run", {
+    skip_on_os("windows")
+    # One response needs one fit, but two gRNA groups need two test batches.
+    # On a second run, both logs should contain only the new messages.
+    inputs <- refactor_make_inputs()
+    inputs$discovery_pairs <- data.frame(
+        grna_target = c("A", "B"),
+        response_id = "r5"
+    )
+    object <- suppressMessages(refactor_prepare(
+        inputs,
+        refactor_case_definitions()$high_complement_crt
+    ))
+    directory <- withr::local_tempdir()
+    backend <- BiocParallel::MulticoreParam(2)
+    for (i in 1:2) {
+        suppressMessages(run_discovery_analysis(
+            object,
+            BPPARAM = backend,
+            log_dir = directory
+        ))
+        logs <- list.files(
+            file.path(directory, "sceptre_logs"),
+            full.names = TRUE
+        )
+        expect_length(logs, 2L)
+        lines <- unlist(lapply(logs, readLines))
+        expect_equal(sum(grepl("Running precomputation", lines)), 1L)
+        expect_equal(sum(grepl("Analyzing pairs", lines)), 2L)
+    }
+})

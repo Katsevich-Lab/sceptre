@@ -78,17 +78,36 @@ expected_parse_import <- function(expected) {
     expected
 }
 
+worker_functions <- c(
+    "assign_grnas", "run_calibration_check", "run_power_check", "run_discovery_analysis"
+)
+
 compare_frozen_case <- reference_compare_case
 reference_compare_case <- function(actual, expected, tolerance, part) {
     if (identical(part, "public") && identical(expected$case, "import_parse")) {
         expected <- expected_parse_import(expected)
     }
-    # The recorder lists every omitted argument, including the new seed.
+    # The recorder lists all arguments that use their default values.
+    # Include seed and BPPARAM in that list for calls recorded before
+    # sceptre offered these arguments.
     if (identical(part, "public")) {
         for (i in seq_along(expected$calls)) {
-            if (identical(expected$calls[[i]][["function"]], "set_analysis_parameters")) {
-                defaults <- expected$calls[[i]]$defaults_used
+            name <- expected$calls[[i]][["function"]]
+            defaults <- expected$calls[[i]]$defaults_used
+            if (identical(name, "set_analysis_parameters")) {
                 expected$calls[[i]]$defaults_used <- c(defaults, list("seed"))
+            } else if (name %in% worker_functions) {
+                expected$calls[[i]]$defaults_used <- c(defaults, list("BPPARAM"))
+                # When an old call supplies parallel or n_processors, expect
+                # its warning in both the call and the full workflow summary.
+                if (any(c("parallel", "n_processors") %in% names(expected$calls[[i]]$args))) {
+                    warning_text <- paste0(
+                        "`parallel` and `n_processors` are deprecated. ",
+                        "Use `BPPARAM`, for example `BPPARAM = BiocParallel::SnowParam(2)`."
+                    )
+                    expected$calls[[i]]$warnings <- c(list(warning_text), expected$calls[[i]]$warnings)
+                    expected$observation$warnings$values <- c(list(warning_text), expected$observation$warnings$values)
+                }
             }
         }
     }

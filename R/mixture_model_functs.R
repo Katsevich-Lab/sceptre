@@ -3,17 +3,11 @@ assign_grnas_to_cells_mixture <- function(
     cell_covariate_data_frame,
     grna_assignment_hyperparameters,
     print_progress,
-    parallel,
-    n_processors,
+    BPPARAM,
     log_dir,
     grna_ids,
     seed
 ) {
-    if (!parallel) {
-        message(crayon::red(
-            "Note: If you are on a Mac laptop or desktop, consider setting `parallel = TRUE` to improve speed. Otherwise, keep `parallel = FALSE`."
-        ))
-    }
     # 0. get random starting guesses for pi and g_pert
     starting_guesses <- get_random_starting_guesses(
         n_em_rep = grna_assignment_hyperparameters$n_em_rep,
@@ -52,19 +46,10 @@ assign_grnas_to_cells_mixture <- function(
         make_row_accessible = TRUE
     )
 
-    # 3. define the function to perform assignments for a set of grnas
-    analyze_given_grna_ids <- function(curr_grna_ids, proc_id = NULL) {
-        if (parallel && print_progress) {
-            f_name <- paste0(
-                get_log_dir(log_dir),
-                "assign_grnas_",
-                proc_id,
-                ".out"
-            )
-            file.create(f_name) |> invisible()
-        } else {
-            f_name <- NULL
-        }
+    # 3. define the function that assigns a batch of gRNAs to cells
+    analyze_given_grna_ids <- function(batch, print_progress) {
+        curr_grna_ids <- batch$ids
+        grna_matrix <- open_worker_counts(grna_matrix)
         initial_assignment_list <- lapply(
             seq_along(curr_grna_ids),
             function(i) {
@@ -74,8 +59,7 @@ assign_grnas_to_cells_mixture <- function(
                     response_ids = curr_grna_ids,
                     feature = "gRNA",
                     str = "Performing gRNA-to-cell assignments for ",
-                    parallel = parallel,
-                    f_name = f_name
+                    f_name = batch$path
                 )
                 g <- load_row(grna_matrix, grna_id)
                 assignments <- obtain_em_assignments(
@@ -94,38 +78,29 @@ assign_grnas_to_cells_mixture <- function(
             stats::setNames(curr_grna_ids)
     }
 
-    # 4. run the analysis
-    if (!parallel) {
-        initial_assignment_list <- analyze_given_grna_ids(grna_ids)
-    } else {
-        message("Running gRNA assignments in parallel.")
-        if (print_progress) {
-            message(
-                "Change directories to ",
-                crayon::blue(get_log_dir(log_dir)),
-                " and view the files ",
-                crayon::blue("assign_grnas_*.out"),
-                " for progress updates."
+    # 4. run the assignments and combine the batches in gRNA order
+    # We built the design matrix in step 1. Workers only need the three
+    # thresholds from the settings below. Sending the formula too could
+    # copy other objects from the R session where the user created it.
+    assignments <- run_batches(
+        grna_ids,
+        analyze_given_grna_ids,
+        BPPARAM,
+        print_progress,
+        log_dir,
+        "assign_grnas",
+        grna_matrix = counts_for_workers(grna_matrix, BPPARAM),
+        starting_guesses = starting_guesses,
+        covariate_matrix = covariate_matrix,
+        grna_assignment_hyperparameters = grna_assignment_hyperparameters[
+            c(
+                "n_nonzero_cells_cutoff",
+                "backup_threshold",
+                "probability_threshold"
             )
-        }
-        grna_ids_partitioned <- partition_response_ids(
-            grna_ids,
-            parallel,
-            n_processors
-        )
-        res <- parallel::mclapply(
-            seq_along(grna_ids_partitioned),
-            function(proc_id) {
-                analyze_given_grna_ids(grna_ids_partitioned[[proc_id]], proc_id)
-            },
-            mc.cores = length(grna_ids_partitioned)
-        )
-        check_worker_results(res)
-        initial_assignment_list <- res |> purrr::flatten()
-    }
-
-    # return
-    return(initial_assignment_list)
+        ]
+    )
+    purrr::flatten(assignments)
 }
 
 

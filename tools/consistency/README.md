@@ -61,10 +61,13 @@ and the pull request must say so.
 
 The API test checks the released signatures and class layout with the
 `updateObject()` export, the single screen slot and the new `seed` argument
-and slot. The installed default for `seed` is `NULL`. For the recorded workflows
+and slot. It also checks that `BPPARAM = NULL` follows all existing arguments
+to `assign_grnas()` and the three analysis functions.
+The installed default for `seed` is `NULL`. For the recorded workflows
 only, the recorder uses 4 as the default because 0.99.1 always used 4.
-The comparisons expect the extra default argument and the seed in the
-printed and saved summaries. The saved-object case opens its original RDS and
+The comparisons expect the extra default arguments and the seed in the
+printed and saved summaries. For calls that explicitly pass `parallel` or
+`n_processors`, they also expect the deprecation warning. The saved-object case opens its original RDS and
 calls `updateObject()` before checking the original results.
 
 The Parse fixture has no barcodes. For the public `import_parse` comparison

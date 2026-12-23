@@ -21,19 +21,18 @@ test_that("mixture perturbation bounds use the documented perturbation range", {
         expect_null(check_assign_grna_inputs(
             object,
             "mixture",
-            parameters,
-            "auto"
+            parameters
         ))
     }
     parameters$g_pert_guess_range[2L] <- 20.1
     expect_error(
-        check_assign_grna_inputs(object, "mixture", parameters, "auto"),
+        check_assign_grna_inputs(object, "mixture", parameters),
         "`g_pert_guess_range` should be a numeric vector of length 2",
         fixed = TRUE
     )
     parameters$pi_guess_range[2L] <- 2
     expect_error(
-        check_assign_grna_inputs(object, "mixture", parameters, "auto"),
+        check_assign_grna_inputs(object, "mixture", parameters),
         "`pi_guess_range` should be a numeric vector of length 2",
         fixed = TRUE
     )

@@ -19,15 +19,26 @@
 #' to randomly assemble to form each negative control target
 #' @param print_progress (optional; default `TRUE`) a logical indicating whether
 #' to print progress updates
-#' @param parallel (optional; default `FALSE`) a logical indicating whether to
-#' run the function in parallel. `parallel = TRUE` is recommended only on Mac;
-#' it is not supported on Windows and may behave unreliably on Linux clusters.
-#' @param n_processors (optional; default `"auto"`) an integer specifying the
-#' number of processors to use if `parallel` is set to `TRUE`. The default,
-#' `"auto"`, uses half the physical cores. The fraction may be tuned via the
-#' `parallelly.availableCores.fraction` R option.
-#' @param log_dir (optional; default `tempdir()`) a string indicating the
-#' directory in which to write the log files (ignored if `parallel = FALSE`)
+#' @param BPPARAM A `BiocParallelParam` object specifying the type and number
+#' of workers. The default (`NULL`) runs the analysis serially.
+#' Use `BiocParallel::SerialParam()` for serial execution,
+#' `BiocParallel::MulticoreParam(2)` for two forked workers on Linux or macOS,
+#' or `BiocParallel::SnowParam(2)` for two socket workers on any platform.
+#' Leave `resultdir` unset so BiocParallel returns results to sceptre.
+#' Set the analysis seed in `set_analysis_parameters()`. By default, newly
+#' forked workers share the permutation draws. Socket workers and workers
+#' started in advance each need memory for their own copy of the draws.
+#' Socket workers need the installed package. For disk-backed screens,
+#' workers must have access to the count files at the same paths.
+#' @param parallel Deprecated. Use `BPPARAM`. For compatibility, `TRUE` uses
+#' forked workers on Linux and macOS and socket workers on Windows.
+#' @param n_processors Deprecated. Set the worker count in `BPPARAM`.
+#' With `parallel = TRUE`, specify at least two workers or use the default
+#' `"auto"`, which uses half the available physical
+#' cores, rounded down, with a minimum of one. Set the fraction with the
+#' `parallelly.availableCores.fraction` option.
+#' @param log_dir Parent directory for `sceptre_logs/`, where parallel
+#' workers write progress updates when `print_progress = TRUE`.
 #' @return an updated `sceptre_object` in which the calibration check has been
 #' carried out
 #'
@@ -65,21 +76,27 @@ run_calibration_check <- function(
     parallel = FALSE,
     n_processors = "auto",
     log_dir = tempdir(),
-    output_amount = 1
+    output_amount = 1,
+    BPPARAM = NULL
 ) {
-    check_parallel_supported(parallel) |> invisible()
+    BPPARAM <- resolve_bpparam(
+        BPPARAM,
+        parallel,
+        n_processors,
+        legacy_args_supplied = !missing(parallel) || !missing(n_processors)
+    )
     sceptre_object <- sceptre_object |>
         run_calibration_check_pt_1(
             n_calibration_pairs = n_calibration_pairs,
             calibration_group_size = calibration_group_size,
-            parallel = parallel,
-            n_processors = n_processors
+            print_progress = print_progress,
+            log_dir = log_dir,
+            BPPARAM = BPPARAM
         ) |>
         run_calibration_check_pt_2(
             output_amount = output_amount,
             print_progress = print_progress,
-            parallel = parallel,
-            n_processors = n_processors,
+            BPPARAM = BPPARAM,
             log_dir = log_dir
         )
     return(sceptre_object)
@@ -90,24 +107,21 @@ run_calibration_check_pt_1 <- function(
     sceptre_object,
     n_calibration_pairs = NULL,
     calibration_group_size = NULL,
-    parallel = FALSE,
-    n_processors = "auto"
+    print_progress,
+    log_dir,
+    BPPARAM
 ) {
     # 0. advance function (if necessary), and check function call
     sceptre_object <- skip_assign_grnas_and_run_qc(
         sceptre_object,
-        parallel,
-        n_processors
+        BPPARAM,
+        print_progress,
+        log_dir
     )
     sceptre_object <- perform_status_check_and_update(
         sceptre_object,
         "run_calibration_check"
     )
-    if (!parallel) {
-        message(crayon::red(
-            "Note: If you are on a Mac laptop or desktop, consider setting `parallel = TRUE` to improve speed. Otherwise, keep `parallel = FALSE`."
-        ))
-    }
 
     # 1. handle the default arguments
     if (
@@ -143,7 +157,6 @@ run_calibration_check_pt_1 <- function(
     check_calibration_check_inputs(
         sceptre_object,
         n_calibration_pairs,
-        n_processors,
         calibration_group_size
     ) |>
         invisible()
@@ -167,8 +180,7 @@ run_calibration_check_pt_2 <- function(
     sceptre_object,
     output_amount = 1,
     print_progress = TRUE,
-    parallel = FALSE,
-    n_processors = "auto",
+    BPPARAM = NULL,
     log_dir = tempdir()
 ) {
     # 5. run the sceptre analysis (high-level function call)
@@ -180,8 +192,7 @@ run_calibration_check_pt_2 <- function(
         analysis_type = "calibration_check",
         output_amount = output_amount,
         print_progress = print_progress,
-        parallel = parallel,
-        n_processors = n_processors,
+        BPPARAM = BPPARAM,
         log_dir = log_dir
     )
 
@@ -254,24 +265,26 @@ run_power_check <- function(
     print_progress = TRUE,
     parallel = FALSE,
     n_processors = "auto",
-    log_dir = tempdir()
+    log_dir = tempdir(),
+    BPPARAM = NULL
 ) {
     # 0. verify that function called in correct order
-    check_parallel_supported(parallel) |> invisible()
+    BPPARAM <- resolve_bpparam(
+        BPPARAM,
+        parallel,
+        n_processors,
+        legacy_args_supplied = !missing(parallel) || !missing(n_processors)
+    )
     sceptre_object <- skip_assign_grnas_and_run_qc(
         sceptre_object,
-        parallel,
-        n_processors
+        BPPARAM,
+        print_progress,
+        log_dir
     )
     sceptre_object <- perform_status_check_and_update(
         sceptre_object,
         "run_power_check"
     )
-    if (!parallel) {
-        message(crayon::red(
-            "Note: If you are on a Mac laptop or desktop, consider setting `parallel = TRUE` to improve speed. Otherwise, keep `parallel = FALSE`."
-        ))
-    }
 
     # 1. extract relevant arguments
     response_grna_group_pairs <- sceptre_object@positive_control_pairs_with_info
@@ -283,8 +296,7 @@ run_power_check <- function(
         grna_target_data_frame = sceptre_object@grna_target_data_frame,
         pc_analysis = TRUE,
         calibration_result = sceptre_object@calibration_result,
-        n_ok_pairs = sceptre_object@n_ok_positive_control_pairs,
-        n_processors = n_processors
+        n_ok_pairs = sceptre_object@n_ok_positive_control_pairs
     ) |>
         invisible()
 
@@ -296,8 +308,7 @@ run_power_check <- function(
         analysis_type = "power_check",
         output_amount = output_amount,
         print_progress = print_progress,
-        parallel = parallel,
-        n_processors = n_processors,
+        BPPARAM = BPPARAM,
         log_dir = log_dir
     )
 
@@ -357,24 +368,26 @@ run_discovery_analysis <- function(
     print_progress = TRUE,
     parallel = FALSE,
     n_processors = "auto",
-    log_dir = tempdir()
+    log_dir = tempdir(),
+    BPPARAM = NULL
 ) {
     # 0. verify that function called in correct order
-    check_parallel_supported(parallel) |> invisible()
+    BPPARAM <- resolve_bpparam(
+        BPPARAM,
+        parallel,
+        n_processors,
+        legacy_args_supplied = !missing(parallel) || !missing(n_processors)
+    )
     sceptre_object <- skip_assign_grnas_and_run_qc(
         sceptre_object,
-        parallel,
-        n_processors
+        BPPARAM,
+        print_progress,
+        log_dir
     )
     sceptre_object <- perform_status_check_and_update(
         sceptre_object,
         "run_discovery_analysis"
     )
-    if (!parallel) {
-        message(crayon::red(
-            "Note: If you are on a Mac laptop or desktop, consider setting `parallel = TRUE` to improve speed. Otherwise, keep `parallel = FALSE`."
-        ))
-    }
 
     # 1. extract relevant arguments
     response_grna_group_pairs <- sceptre_object@discovery_pairs_with_info
@@ -386,8 +399,7 @@ run_discovery_analysis <- function(
         grna_target_data_frame = sceptre_object@grna_target_data_frame,
         pc_analysis = FALSE,
         calibration_result = sceptre_object@calibration_result,
-        n_ok_pairs = sceptre_object@n_ok_discovery_pairs,
-        n_processors = n_processors
+        n_ok_pairs = sceptre_object@n_ok_discovery_pairs
     ) |>
         invisible()
 
@@ -399,8 +411,7 @@ run_discovery_analysis <- function(
         analysis_type = "discovery_analysis",
         output_amount = output_amount,
         print_progress = print_progress,
-        parallel = parallel,
-        n_processors = n_processors,
+        BPPARAM = BPPARAM,
         log_dir = log_dir
     )
 
@@ -435,15 +446,16 @@ run_sceptre_analysis_high_level <- function(
     analysis_type,
     output_amount,
     print_progress,
-    parallel,
-    n_processors,
+    BPPARAM,
     log_dir
 ) {
-    # if running permutations, generate the permutation idxs
+    # The permutation sampler stores its draws in C++ memory. When workers
+    # can share that memory, generate the draws once before starting them.
+    # Otherwise send the seed and settings so workers can reproduce the
+    # draws. They already receive the gRNA assignments for the tests, so
+    # we can leave that large list out of the sampler inputs we send.
     if (sceptre_object@run_permutations) {
-        message("Generating permutation resamples.")
-        synthetic_idxs <- get_synthetic_permutation_idxs(
-            grna_assignments = sceptre_object@grna_assignments,
+        resampling_args <- list(
             B = sceptre_object@B1 + sceptre_object@B2 + sceptre_object@B3,
             calibration_check = calibration_check,
             control_group_complement = sceptre_object@control_group_complement,
@@ -451,7 +463,14 @@ run_sceptre_analysis_high_level <- function(
             n_cells = length(sceptre_object@cells_in_use),
             seed = sceptre_object@seed
         )
-        message(crayon::green(" \u2713"))
+        if (can_share_memory(BPPARAM)) {
+            message("Generating permutation resamples.")
+            resampling_args$grna_assignments <- sceptre_object@grna_assignments
+            synthetic_idxs <- do.call(get_synthetic_permutation_idxs, resampling_args)
+            message(crayon::green(" \u2713"))
+        } else {
+            synthetic_idxs <- resampling_args
+        }
     }
     gc() |> invisible()
 
@@ -469,15 +488,12 @@ run_sceptre_analysis_high_level <- function(
         B3 = sceptre_object@B3,
         calibration_check = calibration_check,
         control_group_complement = sceptre_object@control_group_complement,
-        n_nonzero_trt_thresh = sceptre_object@n_nonzero_trt_thresh,
-        n_nonzero_cntrl_thresh = sceptre_object@n_nonzero_cntrl_thresh,
         side_code = sceptre_object@side_code,
         low_moi = sceptre_object@low_moi,
         response_precomputations = sceptre_object@response_precomputations,
         cells_in_use = sceptre_object@cells_in_use,
         print_progress = print_progress,
-        parallel = parallel,
-        n_processors = n_processors,
+        BPPARAM = BPPARAM,
         log_dir = log_dir,
         analysis_type = analysis_type
     )
@@ -792,8 +808,9 @@ write_outputs_to_directory <- function(sceptre_object, directory) {
 
 skip_assign_grnas_and_run_qc <- function(
     sceptre_object,
-    parallel,
-    n_processors
+    BPPARAM,
+    print_progress,
+    log_dir
 ) {
     functs_run <- sceptre_object@functs_called
     if (
@@ -805,8 +822,9 @@ skip_assign_grnas_and_run_qc <- function(
             ))
             sceptre_object <- assign_grnas(
                 sceptre_object,
-                parallel = parallel,
-                n_processors = n_processors
+                print_progress = print_progress,
+                log_dir = log_dir,
+                BPPARAM = BPPARAM
             ) |>
                 run_qc() # advance by two
         }

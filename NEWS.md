@@ -1,5 +1,9 @@
 # sceptre development version
 
+-   Users can choose BiocParallel workers with `BPPARAM` in `assign_grnas()` (mixture method), `run_calibration_check()`, `run_power_check()` and `run_discovery_analysis()`. For example, `BPPARAM = BiocParallel::SnowParam(2)` uses two socket workers, including on Windows. The default remains serial.
+
+-   `parallel` and `n_processors` are deprecated. Calls that supply either argument still work in the same positions and now warn. `parallel = TRUE` uses forked workers on macOS and Linux and now uses socket workers on Windows. In the next Bioconductor release after this one, these arguments will raise an error. We will remove them and the `parallelly` dependency one release later.
+
 -   Users can set one seed for the analysis with `set_analysis_parameters(sceptre_object, seed = 4)`. Earlier versions always used 4. If users omit `seed`, sceptre now draws a seed from R's random number generator. `print()` shows the seed used.
 
 -   `sceptre_object` stores the input matrices and cell covariates in a `SingleCellExperiment`. The existing getters remain available.

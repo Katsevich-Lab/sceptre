@@ -238,15 +238,8 @@ set_analysis_parameters <- function(
 #' default is `"maximum"` in low MOI and `"mixture"` in high MOI.
 #' @param print_progress (optional; default `TRUE`) a logical indicating whether
 #' to print progress updates
-#' @param parallel (optional; default `FALSE`) a logical indicating whether to
-#' run the function in parallel. `parallel = TRUE` is recommended only on Mac;
-#' it is not supported on Windows and may behave unreliably on Linux clusters.
-#' @param n_processors (optional; default `"auto"`) an integer specifying the
-#' number of processors to use if `parallel` is set to `TRUE`. The default,
-#' `"auto"`, uses half the physical cores. The fraction may be tuned via the
-#' `parallelly.availableCores.fraction` R option.
-#' @param log_dir (optional; default `tempdir()`) a string indicating the
-#' directory in which to write the log files (ignored if `parallel = FALSE`)
+#' @inheritParams run_calibration_check
+#' @details Only the mixture method uses parallel workers.
 #' @param ... optional method-specific additional arguments
 #'
 #' @return an updated `sceptre_object` in which the gRNA assignments have been
@@ -274,10 +267,16 @@ assign_grnas <- function(
     parallel = FALSE,
     n_processors = "auto",
     log_dir = tempdir(),
-    ...
+    ...,
+    BPPARAM = NULL
 ) {
     # 0. verify that function called in correct order
-    check_parallel_supported(parallel) |> invisible()
+    BPPARAM <- resolve_bpparam(
+        BPPARAM,
+        parallel,
+        n_processors,
+        legacy_args_supplied = !missing(parallel) || !missing(n_processors)
+    )
     sceptre_object <- perform_status_check_and_update(
         sceptre_object,
         "assign_grnas"
@@ -323,8 +322,7 @@ assign_grnas <- function(
     check_assign_grna_inputs(
         sceptre_object,
         method,
-        hyperparameters,
-        n_processors
+        hyperparameters
     ) |>
         invisible()
 
@@ -347,8 +345,7 @@ assign_grnas <- function(
     sceptre_object <- assign_grnas_to_cells(
         sceptre_object,
         print_progress,
-        parallel,
-        n_processors,
+        BPPARAM,
         log_dir
     )
 
