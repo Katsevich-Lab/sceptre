@@ -231,3 +231,28 @@ get_log_dir <- function(log_dir) {
     }
     return(log_dir)
 }
+
+
+# Return the supplied seed as an integer or draw one from R's RNG.
+# Resolve it once when setting parameters so all stages reuse the same seed.
+resolve_seed <- function(seed) {
+    if (is.null(seed)) {
+        return(sample.int(.Machine$integer.max, 1L))
+    }
+    if (
+        !is.numeric(seed) ||
+            length(seed) != 1L ||
+            !is.finite(seed) ||
+            seed != round(seed) ||
+            seed < 0 ||
+            seed > .Machine$integer.max
+    ) {
+        stop(
+            "`seed` must be NULL or a single whole number between 0 and ",
+            .Machine$integer.max,
+            ".",
+            call. = FALSE
+        )
+    }
+    as.integer(seed)
+}

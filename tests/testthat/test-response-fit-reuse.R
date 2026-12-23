@@ -179,3 +179,29 @@ test_that("switching from complement to NT controls discards complement fits", {
         tolerance = 1e-8
     )
 })
+
+test_that("QC discards calibration fits when only the control cells change", {
+    inputs <- refactor_make_inputs()
+    object <- refactor_prepare(inputs, refactor_case_definitions()$low_nt_perm)
+    object <- suppressMessages(run_calibration_check(
+        object, n_calibration_pairs = 4L, calibration_group_size = 2L,
+        print_progress = FALSE
+    ))
+    expect_gt(length(object@response_precomputations), 0L)
+
+    # Model a new assignment that exchanges a targeting and a control cell.
+    # Both still carry exactly one guide, so QC retains the same cells.
+    changed <- object
+    assignments <- changed@grna_assignments_raw
+    control <- assignments$indiv_nt_grna_idxs$nt1[1L]
+    assignments$indiv_nt_grna_idxs$nt1[1L] <- assignments$grna_group_idxs$A[1L]
+    assignments$grna_group_idxs$A[1L] <- control
+    changed@grna_assignments_raw <- assignments
+    changed <- run_qc_pt_1(
+        changed, response_n_umis_range = c(0, 1),
+        response_n_nonzero_range = c(0, 1), additional_cells_to_remove = inputs$remove_cells
+    )
+    expect_identical(changed@cells_in_use, object@cells_in_use)
+    expect_false(identical(changed@grna_assignments$all_nt_idxs, object@grna_assignments$all_nt_idxs))
+    expect_length(changed@response_precomputations, 0L)
+})

@@ -448,7 +448,8 @@ run_sceptre_analysis_high_level <- function(
             calibration_check = calibration_check,
             control_group_complement = sceptre_object@control_group_complement,
             calibration_group_size = sceptre_object@calibration_group_size,
-            n_cells = length(sceptre_object@cells_in_use)
+            n_cells = length(sceptre_object@cells_in_use),
+            seed = sceptre_object@seed
         )
         message(crayon::green(" \u2713"))
     }
@@ -486,6 +487,7 @@ run_sceptre_analysis_high_level <- function(
         args_to_pass$synthetic_idxs <- synthetic_idxs
         do.call(what = "run_perm_test_in_memory", args = args_to_pass)
     } else {
+        args_to_pass$seed <- sceptre_object@seed
         do.call(what = "run_crt_in_memory_v2", args = args_to_pass)
     }
 

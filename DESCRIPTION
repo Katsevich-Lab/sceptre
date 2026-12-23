@@ -49,7 +49,7 @@ Imports:
     parallel,
     parallelly (>= 1.23.0),
     utils,
-    withr
+    withr (>= 2.5.0)
 Depends: 
     R (>= 4.1)
 Suggests:

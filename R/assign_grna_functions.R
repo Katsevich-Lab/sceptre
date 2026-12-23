@@ -32,7 +32,8 @@ assign_grnas_to_cells <- function(
             parallel = parallel,
             n_processors = n_processors,
             log_dir = log_dir,
-            grna_ids = grnas_in_use
+            grna_ids = grnas_in_use,
+            seed = sceptre_object@seed
         )
     }
     if (grna_assignment_method == "thresholding") {
@@ -235,7 +236,7 @@ determine_grnas_in_use <- function(sceptre_object, restricted_grnas = FALSE) {
             ))
         } else {
             all_grna_targets <- c(
-                withr::with_seed(4, {
+                withr::with_seed(sceptre_object@seed, {
                     grna_target_data_frame |>
                         dplyr::filter(grna_target != "non-targeting") |>
                         dplyr::sample_n(min(dplyr::n(), 30)) |>

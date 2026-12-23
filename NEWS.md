@@ -1,5 +1,7 @@
 # sceptre development version
 
+-   Users can set one seed for the analysis with `set_analysis_parameters(sceptre_object, seed = 4)`. Earlier versions always used 4. If users omit `seed`, sceptre now draws a seed from R's random number generator. `print()` shows the seed used.
+
 -   `sceptre_object` stores the input matrices and cell covariates in a `SingleCellExperiment`. The existing getters remain available.
 -   `get_response_matrix()` and `get_grna_matrix()` return the same column names for in-memory counts. When no input supplies cell IDs, sceptre assigns `"cell_1"`, `"cell_2"`, ... in column order.
 -   Use `sceptre::updateObject()` to upgrade a supported older object with both count matrices in memory.

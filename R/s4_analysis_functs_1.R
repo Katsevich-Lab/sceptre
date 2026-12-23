@@ -34,6 +34,12 @@
 #' options
 #' @param multiple_testing_alpha (optional; default `0.1`) a numeric specifying
 #' the nominal level of the multiple testing correction method
+#' @param seed A whole number from 0 through `.Machine$integer.max`. By default
+#'   (`NULL`), sceptre draws one seed from R's random number generator, so
+#'   calling `set.seed()` beforehand controls the draw. The analysis reuses
+#'   this seed for mixture starting values, negative control pairs, permutations
+#'   and conditional resampling. The seed is stored in the `sceptre_object`
+#'   and displayed by `print()`.
 #'
 #' @return an updated `sceptre_object` in which the analysis parameters have
 #' been set
@@ -81,7 +87,8 @@ set_analysis_parameters <- function(
     control_group = "default",
     resampling_mechanism = "default",
     multiple_testing_method = "BH",
-    multiple_testing_alpha = 0.1
+    multiple_testing_alpha = 0.1,
+    seed = NULL
 ) {
     # 0. verify that function called in correct order
     sceptre_object <- perform_status_check_and_update(
@@ -176,6 +183,7 @@ set_analysis_parameters <- function(
     sceptre_object@B1 <- B1
     sceptre_object@B2 <- B2
     sceptre_object@B3 <- B3
+    sceptre_object@seed <- resolve_seed(seed)
     sceptre_object@multiple_testing_alpha <- multiple_testing_alpha
     sceptre_object@multiple_testing_method <- multiple_testing_method
     sceptre_object@grna_integration_strategy <- grna_integration_strategy
@@ -505,13 +513,18 @@ run_qc_pt_1 <- function(
         )
     }
 
-    # 6. determine whether to reset response precomputation
-    if (!identical(current_cells_in_use, sceptre_object@cells_in_use)) {
+    # 6. Reindex assignments after QC. With a different seed, mixture
+    # assignment can change which retained cells carry non-targeting guides.
+    previous_controls <- sceptre_object@grna_assignments$all_nt_idxs
+    sceptre_object <- update_grna_assignments_given_qc(sceptre_object)
+
+    # 7. Calibration with non-targeting controls fits responses on those
+    # cells alone. Reuse fits only if the cells used for fitting agree.
+    same_cells <- identical(current_cells_in_use, sceptre_object@cells_in_use)
+    same_controls <- identical(previous_controls, sceptre_object@grna_assignments$all_nt_idxs)
+    if (!same_cells || !same_controls) {
         sceptre_object@response_precomputations <- list()
     }
-
-    # 7. update the grna assignments given the cellwise qc
-    sceptre_object <- update_grna_assignments_given_qc(sceptre_object)
     return(sceptre_object)
 }
 

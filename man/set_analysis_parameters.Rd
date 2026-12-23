@@ -16,7 +16,8 @@ set_analysis_parameters(
   control_group = "default",
   resampling_mechanism = "default",
   multiple_testing_method = "BH",
-  multiple_testing_alpha = 0.1
+  multiple_testing_alpha = 0.1,
+  seed = NULL
 )
 }
 \arguments{
@@ -56,6 +57,13 @@ options}
 
 \item{multiple_testing_alpha}{(optional; default \code{0.1}) a numeric specifying
 the nominal level of the multiple testing correction method}
+
+\item{seed}{A whole number from 0 through \code{.Machine$integer.max}. By default
+(\code{NULL}), sceptre draws one seed from R's random number generator, so
+calling \code{set.seed()} beforehand controls the draw. The analysis reuses
+this seed for mixture starting values, negative control pairs, permutations
+and conditional resampling. The seed is stored in the \code{sceptre_object}
+and displayed by \code{print()}.}
 }
 \value{
 an updated \code{sceptre_object} in which the analysis parameters have

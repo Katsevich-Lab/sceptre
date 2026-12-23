@@ -23,6 +23,17 @@ source(file.path(record_dir, "harness.R"), local = TRUE)
 source(file.path(record_dir, "export.R"), local = TRUE)
 input_dir <- file.path(record_dir, "inputs")
 
+# The reference workflows omit seed because 0.99.1 always used 4.
+# Set that default only in the recorder's local copy of the function.
+# The API test still reads the installed function and checks its NULL default.
+wrap_exported <- reference_wrap_exported
+reference_wrap_exported <- function(name, original) {
+    if (name == "set_analysis_parameters") {
+        formals(original)$seed <- 4L
+    }
+    wrap_exported(name, original)
+}
+
 # Only the saved-object workflow needs to upgrade its input. Tell the
 # recorder which object came from the file so it can trace later calls.
 read_saved_analysis <- function(path) {
@@ -71,6 +82,26 @@ compare_frozen_case <- reference_compare_case
 reference_compare_case <- function(actual, expected, tolerance, part) {
     if (identical(part, "public") && identical(expected$case, "import_parse")) {
         expected <- expected_parse_import(expected)
+    }
+    # The recorder lists every omitted argument, including the new seed.
+    if (identical(part, "public")) {
+        for (i in seq_along(expected$calls)) {
+            if (identical(expected$calls[[i]][["function"]], "set_analysis_parameters")) {
+                defaults <- expected$calls[[i]]$defaults_used
+                expected$calls[[i]]$defaults_used <- c(defaults, list("seed"))
+            }
+        }
+    }
+    # Both print() and the saved text summary now report the analysis seed.
+    if (identical(part, "public") && expected$group %in% c("workflow", "saved_object")) {
+        for (field in c("summary", "written_summary")) {
+            lines <- expected$observation$value[[field]]$values
+            if (is.null(lines)) next
+            formula_line <- grep("Formula object:", lines)
+            expected$observation$value[[field]]$values <- append(
+                lines, list("\t\u2022 Seed: 4"), after = formula_line
+            )
+        }
     }
     compare_frozen_case(actual, expected, tolerance, part)
 }

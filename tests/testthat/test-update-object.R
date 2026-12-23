@@ -11,6 +11,7 @@ test_that("a legacy 0.99.1 RDS upgrades without changing its payload", {
     expect_identical(get_cell_covariates(updated), attr(old, "covariate_data_frame"))
     expect_identical(updated@grna_target_data_frame, old@grna_target_data_frame)
     expect_identical(updated@functs_called, old@functs_called)
+    expect_identical(updated@seed, 4L)
 
     # After saving and reopening the upgraded object, a second upgrade
     # should leave it unchanged.

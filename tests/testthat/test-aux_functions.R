@@ -157,7 +157,7 @@ test_that("seeded internal helpers preserve the caller's RNG state", {
 
     set.seed(102)
     seed_before <- .Random.seed
-    starting_guesses <- get_random_starting_guesses(n_em_rep = 3)
+    starting_guesses <- get_random_starting_guesses(n_em_rep = 3, seed = 4L)
     expect_equal(.Random.seed, seed_before)
     expect_length(starting_guesses$pi_guesses, 3)
     expect_length(starting_guesses$g_pert_guesses, 3)
@@ -169,6 +169,7 @@ test_that("seeded internal helpers preserve the caller's RNG state", {
     sceptre_object <- methods::new("sceptre_object")
     sceptre_object@grna_target_data_frame <- grna_target_data_frame
     sceptre_object@nuclear <- TRUE
+    sceptre_object@seed <- 4L
 
     set.seed(103)
     seed_before <- .Random.seed

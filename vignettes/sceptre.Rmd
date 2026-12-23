@@ -91,7 +91,7 @@ discovery_pairs <- construct_cis_pairs(
 
 # apply the pipeline functions to the sceptre_object in order
 sceptre_object <- sceptre_object |> # |> is R's base pipe, similar to %>%
-    set_analysis_parameters(discovery_pairs, positive_control_pairs) |>
+    set_analysis_parameters(discovery_pairs, positive_control_pairs, seed = 4) |>
     run_calibration_check(print_progress = FALSE) |>
     run_power_check(print_progress = FALSE) |>
     run_discovery_analysis(print_progress = FALSE)
@@ -313,17 +313,16 @@ grouping strategy.
     responses paired to that element. In our analysis we use the default "union"
     strategy.
 
-Finally, we set the analysis parameters by calling the function
-`set_analysis_parameters()`, passing `sceptre_object`, `discovery_pairs`,
-`positive_control_pairs`, and `side` as arguments. Note that `sceptre_object` is
-the only required arguments to this function.
+Finally, we call `set_analysis_parameters()` to specify the analysis
+parameters. We set `seed = 4` to make the analysis reproducible.
 
 ```{r set-analysis-params, message=FALSE, results='hide'}
 sceptre_object <- set_analysis_parameters(
     sceptre_object = sceptre_object,
     discovery_pairs = discovery_pairs,
     positive_control_pairs = positive_control_pairs,
-    side = side
+    side = side,
+    seed = 4
 )
 print(sceptre_object) # output suppressed for brevity
 ```

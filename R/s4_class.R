@@ -23,7 +23,7 @@
 #'
 #' Use [get_result()] after running a calibration check, power check or
 #' discovery analysis. Set `analysis` to the name of the step you ran,
-#' for example `get_result(fit, analysis = "run_discovery_analysis")`.
+#' for example `get_result(sceptre_object, analysis = "run_discovery_analysis")`.
 #'
 #' For older objects with both count matrices in memory, see
 #' [`updateObject()`][updateObject,sceptre_object-method]. For disk-backed
@@ -62,6 +62,7 @@ setClass(
         grna_assignment_method = "character",
         grna_assignment_hyperparameters = "list",
         multiple_testing_alpha = "numeric",
+        seed = "integer",
         multiple_testing_method = "character",
         cell_removal_metrics = "integer",
         cellwise_qc_thresholds = "list",
@@ -250,6 +251,10 @@ upgrade_sceptre_object <- function(object) {
     for (slot_name in state_slots) {
         methods::slot(upgraded, slot_name, check = FALSE) <- saved[[slot_name]]
     }
+    # Released versions used seed 4 for every configured analysis.
+    if (upgraded@functs_called[["set_analysis_parameters"]]) {
+        upgraded@seed <- 4L
+    }
     upgraded@data <- new_screen(response[[1L]], guide[[1L]], covariates)
     upgraded
 }
@@ -267,8 +272,9 @@ upgrade_sceptre_object <- function(object) {
 #' before the next release.
 #'
 #' For a standalone RDS that contains its counts, run
-#' `fit <- sceptre::updateObject(readRDS("fit.rds"))`. To keep the
-#' upgrade, save the returned object with `saveRDS(fit, "fit-upgraded.rds")`.
+#' `sceptre_object <- sceptre::updateObject(readRDS("fit.rds"))`. To keep the
+#' upgrade, save the returned object with
+#' `saveRDS(sceptre_object, "fit-upgraded.rds")`.
 #' The update leaves the source file intact.
 #'
 #' @param object A `sceptre_object`.
@@ -281,14 +287,14 @@ upgrade_sceptre_object <- function(object) {
 #' @aliases updateObject-sceptre_object-method
 #' @examples
 #' data("lowmoi_example_data")
-#' fit <- import_data(
+#' sceptre_object <- import_data(
 #'   response_matrix = lowmoi_example_data$response_matrix,
 #'   grna_matrix = lowmoi_example_data$grna_matrix,
 #'   grna_target_data_frame = lowmoi_example_data$grna_target_data_frame,
 #'   moi = "low"
 #' )
 #' # A current object needs no upgrade.
-#' identical(updateObject(fit), fit)
+#' identical(updateObject(sceptre_object), sceptre_object)
 setMethod(
     "updateObject",
     signature = signature("sceptre_object"),

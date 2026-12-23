@@ -6,7 +6,8 @@ assign_grnas_to_cells_mixture <- function(
     parallel,
     n_processors,
     log_dir,
-    grna_ids
+    grna_ids,
+    seed
 ) {
     if (!parallel) {
         message(crayon::red(
@@ -17,7 +18,8 @@ assign_grnas_to_cells_mixture <- function(
     starting_guesses <- get_random_starting_guesses(
         n_em_rep = grna_assignment_hyperparameters$n_em_rep,
         pi_guess_range = grna_assignment_hyperparameters$pi_guess_range,
-        g_pert_guess_range = grna_assignment_hyperparameters$g_pert_guess_range
+        g_pert_guess_range = grna_assignment_hyperparameters$g_pert_guess_range,
+        seed = seed
     )
 
     # 1. obtain the covariate matrix
@@ -188,9 +190,12 @@ obtain_em_assignments <- function(
 get_random_starting_guesses <- function(
     n_em_rep = 5,
     pi_guess_range = c(1e-5, 0.1),
-    g_pert_guess_range = c(10, 5000)
+    g_pert_guess_range = c(10, 5000),
+    seed
 ) {
-    withr::with_seed(4, {
+    # A saved seed must give the same starting values even if the caller
+    # switched generators. Use R's default generator just for these draws.
+    withr::with_seed(seed, .rng_kind = "Mersenne-Twister", code = {
         pi_guesses <- stats::runif(
             n = n_em_rep,
             min = pi_guess_range[1],
