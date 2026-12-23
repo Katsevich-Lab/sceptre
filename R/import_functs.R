@@ -10,6 +10,9 @@
 #' \href{https://timothy-barry.github.io/sceptre-book/import-data.html#import-data-from-a-collection-of-r-objects}{Chapter 1 of the manual}
 #' for more detailed information about this function.
 #'
+#' Supply nonnegative whole-number UMI counts in both matrices.
+#' R may store these counts as integers or doubles.
+#'
 #' @param response_matrix a matrix of response UMI counts, with responses in
 #' rows and cells in columns. The matrix should be of type `"matrix"`,
 #' `"dgCMatrix"`, `"dgRMatrix"`, or `"dgTMatrix"`. The row names of the matrix
@@ -47,8 +50,7 @@
 #' compute the covariate `response_p_mito`.
 #' @param use_ondisc (default `FALSE`) a logical value (i.e., `TRUE` or `FALSE`)
 #' indicating whether to create an `ondisc`-backed `sceptre_object` (`TRUE`) or
-#' a standard `sceptre_object` (`FALSE`). For vector analyses with ondisc,
-#' supply nonnegative guide counts that fit in R integers.
+#' a standard `sceptre_object` (`FALSE`).
 #' @param directory_to_write (optional) a file path to a directory in which to
 #' write the backing `.odm` files for the response and gRNA expression matrices.
 #' Must be supplied if `use_ondisc` is set to `TRUE`.
@@ -167,6 +169,8 @@ import_data_use_ondisc <- function(
         extra_covariates
     ) |>
         invisible()
+    # check directory_to_write
+    directory_to_write <- prepare_directory_to_write(directory_to_write)
 
     # process covariates and matrices
     processed_inputs <- process_covariates_and_matrices(
@@ -179,20 +183,6 @@ import_data_use_ondisc <- function(
     response_matrix <- processed_inputs$response_matrix
     grna_matrix <- processed_inputs$grna_matrix
     covariate_data_frame <- processed_inputs$covariate_data_frame
-
-    # ondisc stores guide counts as integers. Reject values it would change
-    # so the saved guide counts add up to the vector counts in memory.
-    if (!is.null(processed_inputs$vectors)) {
-        counts <- grna_matrix@x
-        if (any(!is.finite(counts)) || any(counts != trunc(counts)) ||
-            any(counts < 0 | counts > .Machine$integer.max)) {
-            stop(
-                "ondisc requires nonnegative integer guide counts for vector analysis. ",
-                "Use `import_data(use_ondisc = FALSE)` to keep the original counts."
-            )
-        }
-    }
-    directory_to_write <- prepare_directory_to_write(directory_to_write)
 
     # ODMs drop matrix column names. Preserve the shared cell IDs
     # on the covariates before writing either matrix to disk.

@@ -59,8 +59,7 @@ compute the covariate \code{response_p_mito}.}
 
 \item{use_ondisc}{(default \code{FALSE}) a logical value (i.e., \code{TRUE} or \code{FALSE})
 indicating whether to create an \code{ondisc}-backed \code{sceptre_object} (\code{TRUE}) or
-a standard \code{sceptre_object} (\code{FALSE}). For vector analyses with ondisc,
-supply nonnegative guide counts that fit in R integers.}
+a standard \code{sceptre_object} (\code{FALSE}).}
 
 \item{directory_to_write}{(optional) a file path to a directory in which to
 write the backing \code{.odm} files for the response and gRNA expression matrices.
@@ -76,6 +75,10 @@ an initialized \code{sceptre_object}
 large-scale data. See
 \href{https://timothy-barry.github.io/sceptre-book/import-data.html#import-data-from-a-collection-of-r-objects}{Chapter 1 of the manual}
 for more detailed information about this function.
+}
+\details{
+Supply nonnegative whole-number UMI counts in both matrices.
+R may store these counts as integers or doubles.
 }
 \examples{
 data("lowmoi_example_data")

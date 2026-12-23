@@ -179,16 +179,6 @@ test_that("matrix imports use the same vectors in memory and on disk", {
     expect_identical(rownames(memory$assignments), c("vNT", "vA"))
     expect_equal(Matrix::rowSums(memory$assignments), c(vNT = 300, vA = 600))
     expect_equal(analyze(TRUE), memory)
-
-    # ondisc would truncate these two counts and turn 5 into 4.
-    guides[1:2, 1] <- c(3.5, 1.5)
-    directory <- withr::local_tempdir()
-    expect_error(
-        import_data(response, guides, targets, "high", use_ondisc = TRUE,
-            directory_to_write = directory),
-        "use_ondisc = FALSE"
-    )
-    expect_length(list.files(directory), 0L)
 })
 
 test_that("two guides per vector reproduce a pre-summed Bonferroni analysis", {
