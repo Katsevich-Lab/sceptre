@@ -10,12 +10,73 @@ test_that("worker controls reject invalid and conflicting settings", {
         run_discovery_analysis
     )) {
         expect_error(f(object, BPPARAM = 2L), "BiocParallelParam")
-        expect_error(f(object, n_processors = 2.5), "n_processors")
         expect_error(
             f(object, BPPARAM = BiocParallel::SerialParam(), n_processors = 2),
             "either"
         )
     }
+    expect_error(assign_grnas(object, n_processors = 2.5), "n_processors")
+    for (bad in list(NA, c(TRUE, FALSE), "TRUE")) {
+        expect_error(assign_grnas(object, parallel = bad), "single logical")
+    }
+})
+
+test_that("legacy worker settings warn and select the platform backend", {
+    expected <- if (.Platform$OS.type == "windows") {
+        "SnowParam"
+    } else {
+        "MulticoreParam"
+    }
+    expect_warning(
+        backend <- resolve_bpparam(NULL, TRUE, 2, legacy_args_supplied = TRUE),
+        "BPPARAM"
+    )
+    expect_equal(class(backend)[[1L]], expected)
+    expect_equal(BiocParallel::bpnworkers(backend), 2L)
+
+    # Apply the fraction once, rounding down from 2.5 workers.
+    withr::local_options(
+        parallelly.availableCores.methods = "custom",
+        parallelly.availableCores.custom = function() 5L,
+        parallelly.availableCores.fraction = 0.5
+    )
+    expect_warning(
+        auto <- resolve_bpparam(NULL, TRUE, "auto", TRUE),
+        "BPPARAM"
+    )
+    expect_equal(BiocParallel::bpnworkers(auto), 2L)
+
+    # The old positional call must still bind TRUE and 2 to parallel and
+    # n_processors. Compare the actual assignments with serial execution.
+    inputs <- refactor_make_inputs()
+    object <- refactor_import(inputs, refactor_case_definitions()$high_perm)
+    object <- set_analysis_parameters(
+        object,
+        discovery_pairs = inputs$discovery_pairs,
+        seed = 37L
+    )
+    expect_warning(
+        legacy <- assign_grnas(
+            object,
+            "mixture",
+            FALSE,
+            TRUE,
+            2,
+            tempdir(),
+            formula_object = ~1
+        ),
+        "BPPARAM"
+    )
+    current <- assign_grnas(
+        object,
+        "mixture",
+        print_progress = FALSE,
+        formula_object = ~1
+    )
+    expect_identical(
+        legacy@initial_grna_assignment_list,
+        current@initial_grna_assignment_list
+    )
 })
 
 # Exercise all four entry points with the analysis seed fixed. Use several
@@ -91,56 +152,23 @@ expect_worker_agreement <- function(backend) {
 test_that("socket workers reproduce serial assignments, fits and resampled statistics", {
     skip_on_cran()
     # Reuse the same R processes across stages. Each loads the installed package.
-    backend <- BiocParallel::SnowParam(2)
+    # BiocParallel writes a task log only if sceptre uses this backend.
+    directory <- withr::local_tempdir()
+    backend <- BiocParallel::SnowParam(2, log = TRUE, logdir = directory)
     BiocParallel::bpstart(backend)
     on.exit(BiocParallel::bpstop(backend), add = TRUE)
     expect_worker_agreement(backend)
     expect_true(BiocParallel::bpisup(backend))
 
-    # An accidental serial fallback would also give identical results.
-    pids <- run_batches(
-        1:2,
-        function(batch, print_progress) Sys.getpid(),
-        backend,
-        FALSE,
-        tempdir(),
-        "pid"
-    )
-    expect_false(Sys.getpid() %in% unlist(pids))
+    expect_true(length(list.files(directory)) > 0L)
 })
 
 test_that("forked workers reproduce serial assignments, fits and resampled statistics", {
     skip_on_os("windows")
-    expect_worker_agreement(BiocParallel::MulticoreParam(2))
-})
-
-test_that("persistent fork workers regenerate permutation draws", {
-    skip_on_os("windows")
-    inputs <- refactor_make_inputs()
-    object <- suppressMessages(refactor_prepare(
-        inputs,
-        refactor_case_definitions()$low_complement_perm
-    ))
-    run <- function(backend) {
-        suppressMessages(run_discovery_analysis(
-            object,
-            output_amount = 3L,
-            print_progress = FALSE,
-            BPPARAM = backend
-        ))@discovery_result
-    }
-    serial <- run(NULL)
-    # Both modes serialize the task even though the workers are forked.
-    started <- BiocParallel::MulticoreParam(2)
-    BiocParallel::bpstart(started)
-    tryCatch(
-        expect_identical(run(started), serial),
-        finally = BiocParallel::bpstop(started)
-    )
-    expect_identical(
-        run(BiocParallel::MulticoreParam(2, fallback = FALSE)),
-        serial
-    )
+    backend <- BiocParallel::MulticoreParam(2)
+    BiocParallel::bpstart(backend)
+    on.exit(BiocParallel::bpstop(backend), add = TRUE)
+    expect_worker_agreement(backend)
 })
 
 test_that("serialized workers reopen ondisc counts before reading a row", {

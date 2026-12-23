@@ -46,11 +46,42 @@ assign_grnas_to_cells_mixture <- function(
         make_row_accessible = TRUE
     )
 
-    # Send only the thresholds. The formula can retain the caller's data
-    # in its environment, and the design matrix is already built.
+    analyze_given_grna_ids <- function(batch, print_progress) {
+        curr_grna_ids <- batch$ids
+        grna_matrix <- open_worker_counts(grna_matrix)
+        initial_assignment_list <- lapply(
+            seq_along(curr_grna_ids),
+            function(i) {
+                grna_id <- get_id_from_idx(
+                    response_idx = i,
+                    print_progress = print_progress,
+                    response_ids = curr_grna_ids,
+                    feature = "gRNA",
+                    str = "Performing gRNA-to-cell assignments for ",
+                    f_name = batch$path
+                )
+                g <- load_row(grna_matrix, grna_id)
+                assignments <- obtain_em_assignments(
+                    pi_guesses = starting_guesses$pi_guesses,
+                    g_pert_guesses = starting_guesses$g_pert_guesses,
+                    g = g,
+                    covariate_matrix = covariate_matrix,
+                    use_glm = TRUE,
+                    n_nonzero_cells_cutoff = grna_assignment_hyperparameters$n_nonzero_cells_cutoff,
+                    backup_threshold = grna_assignment_hyperparameters$backup_threshold,
+                    probability_threshold = grna_assignment_hyperparameters$probability_threshold
+                )
+                return(assignments)
+            }
+        ) |>
+            stats::setNames(curr_grna_ids)
+    }
+
+    # The design matrix is ready. Leave the formula and its environment
+    # out of the inputs sent to workers.
     assignments <- run_batches(
         grna_ids,
-        assign_mixture_batch,
+        analyze_given_grna_ids,
         BPPARAM,
         print_progress,
         log_dir,
@@ -58,53 +89,15 @@ assign_grnas_to_cells_mixture <- function(
         grna_matrix = counts_for_workers(grna_matrix, BPPARAM),
         starting_guesses = starting_guesses,
         covariate_matrix = covariate_matrix,
-        n_nonzero_cells_cutoff = grna_assignment_hyperparameters$n_nonzero_cells_cutoff,
-        backup_threshold = grna_assignment_hyperparameters$backup_threshold,
-        probability_threshold = grna_assignment_hyperparameters$probability_threshold
+        grna_assignment_hyperparameters = grna_assignment_hyperparameters[
+            c(
+                "n_nonzero_cells_cutoff",
+                "backup_threshold",
+                "probability_threshold"
+            )
+        ]
     )
     purrr::flatten(assignments)
-}
-
-
-# Return the assigned cell indices for each guide, in input order.
-assign_mixture_batch <- function(
-    batch,
-    print_progress,
-    grna_matrix,
-    starting_guesses,
-    covariate_matrix,
-    n_nonzero_cells_cutoff,
-    backup_threshold,
-    probability_threshold
-) {
-    grna_matrix <- open_worker_counts(grna_matrix)
-    curr_grna_ids <- batch$ids
-    lapply(
-        seq_along(curr_grna_ids),
-        function(i) {
-            grna_id <- get_id_from_idx(
-                response_idx = i,
-                print_progress = print_progress,
-                response_ids = curr_grna_ids,
-                feature = "gRNA",
-                str = "Performing gRNA-to-cell assignments for ",
-                f_name = batch$path
-            )
-            g <- load_row(grna_matrix, grna_id)
-            assignments <- obtain_em_assignments(
-                pi_guesses = starting_guesses$pi_guesses,
-                g_pert_guesses = starting_guesses$g_pert_guesses,
-                g = g,
-                covariate_matrix = covariate_matrix,
-                use_glm = TRUE,
-                n_nonzero_cells_cutoff = n_nonzero_cells_cutoff,
-                backup_threshold = backup_threshold,
-                probability_threshold = probability_threshold
-            )
-            return(assignments)
-        }
-    ) |>
-        stats::setNames(curr_grna_ids)
 }
 
 

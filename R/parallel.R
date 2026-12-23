@@ -1,8 +1,15 @@
 # Keep the original positional arguments and translate them once at entry.
 # NULL means serial execution throughout the analysis, including automatic
 # guide assignment when users go straight to an analysis function.
-resolve_bpparam <- function(BPPARAM, parallel, n_processors) {
-    check_parallel_supported(parallel)
+resolve_bpparam <- function(
+    BPPARAM,
+    parallel,
+    n_processors,
+    legacy_args_supplied
+) {
+    if (!is.logical(parallel) || length(parallel) != 1L || is.na(parallel)) {
+        stop("`parallel` should be a single logical value.")
+    }
     if (
         !identical(n_processors, "auto") &&
             (!is.numeric(n_processors) ||
@@ -28,13 +35,22 @@ resolve_bpparam <- function(BPPARAM, parallel, n_processors) {
                 "Leave `resultdir` unset so BiocParallel returns results to sceptre."
             )
         }
+    }
+    if (legacy_args_supplied) {
+        .Deprecated(
+            old = "parallel and n_processors",
+            new = "BPPARAM",
+            msg = paste0(
+                "`parallel` and `n_processors` are deprecated. ",
+                "Use `BPPARAM`, for example `BPPARAM = BiocParallel::SnowParam(2)`."
+            )
+        )
+    }
+    if (!parallel) {
         if (methods::is(BPPARAM, "SerialParam")) {
             return(NULL)
         }
         return(BPPARAM)
-    }
-    if (!parallel) {
-        return(NULL)
     }
 
     # Apply the fraction exactly once. Older parallelly versions do not
@@ -46,6 +62,9 @@ resolve_bpparam <- function(BPPARAM, parallel, n_processors) {
             parallelly::availableCores(logical = FALSE)
         )
         n_processors <- max(1L, floor(cores * fraction))
+    }
+    if (.Platform$OS.type == "windows") {
+        return(BiocParallel::SnowParam(workers = as.integer(n_processors)))
     }
     BiocParallel::MulticoreParam(workers = as.integer(n_processors))
 }
@@ -93,9 +112,9 @@ partition_ids <- function(ids, workers) {
 }
 
 
-# Run a package function on each batch. Pass its inputs explicitly through
-# ... so socket workers do not receive the caller's entire sceptre_object.
-# Each function returns a list or table, including when all fits are cached.
+# The batch functions are nested inside the analyses. Give them only the
+# named inputs in ... so a socket worker never receives the enclosing
+# analysis, its backend, or a second copy of the counts.
 run_batches <- function(
     ids,
     FUN,
@@ -106,10 +125,13 @@ run_batches <- function(
     ...,
     n_fit_batches = 0L
 ) {
+    environment(FUN) <- list2env(list(...), parent = environment(run_batches))
     if (is.null(BPPARAM)) {
-        return(list(FUN(list(ids = ids), print_progress, ...)))
+        return(list(FUN(list(ids = ids), print_progress)))
     }
 
+    # When R keeps source references they can include whole package files.
+    FUN <- utils::removeSource(FUN)
     workers <- BiocParallel::bpnworkers(BPPARAM)
     groups <- partition_ids(ids, workers)
     paths <- rep(list(NULL), length(groups))
@@ -153,7 +175,6 @@ run_batches <- function(
         batches,
         FUN,
         print_progress = print_progress,
-        ...,
         BPPARAM = BPPARAM,
         BPOPTIONS = options
     )

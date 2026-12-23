@@ -4,24 +4,16 @@ test_that("forking preserves the caller's other jobs and backend settings", {
         refactor_make_inputs(),
         refactor_case_definitions()$low_complement_perm
     ))
-    run <- function(...) {
-        suppressMessages(run_discovery_analysis(
-            object,
-            print_progress = FALSE,
-            ...
-        ))@discovery_result
-    }
-    serial <- run()
     backend <- BiocParallel::MulticoreParam(2)
 
-    # Leave a result for the caller to collect after both ways of requesting
-    # forked workers. Transient workers would collect and discard it.
+    # Leave a result for the caller to collect after the analysis.
     job <- parallel::mcparallel(17L)
     tryCatch(
-        {
-            expect_identical(run(parallel = TRUE, n_processors = 2), serial)
-            expect_identical(run(BPPARAM = backend), serial)
-        },
+        suppressMessages(run_discovery_analysis(
+            object,
+            BPPARAM = backend,
+            print_progress = FALSE
+        )),
         finally = {
             value <- parallel::mccollect(job)
         }

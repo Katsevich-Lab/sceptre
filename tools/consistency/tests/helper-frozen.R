@@ -96,6 +96,16 @@ reference_compare_case <- function(actual, expected, tolerance, part) {
                 expected$calls[[i]]$defaults_used <- c(defaults, list("seed"))
             } else if (name %in% worker_functions) {
                 expected$calls[[i]]$defaults_used <- c(defaults, list("BPPARAM"))
+                # The pinned workflows explicitly pass the old arguments.
+                # The recorder saves each warning at both levels.
+                if (any(c("parallel", "n_processors") %in% names(expected$calls[[i]]$args))) {
+                    warning_text <- paste0(
+                        "`parallel` and `n_processors` are deprecated. ",
+                        "Use `BPPARAM`, for example `BPPARAM = BiocParallel::SnowParam(2)`."
+                    )
+                    expected$calls[[i]]$warnings <- c(list(warning_text), expected$calls[[i]]$warnings)
+                    expected$observation$warnings$values <- c(list(warning_text), expected$observation$warnings$values)
+                }
             }
         }
     }

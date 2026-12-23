@@ -271,7 +271,12 @@ assign_grnas <- function(
     BPPARAM = NULL
 ) {
     # 0. verify that function called in correct order
-    BPPARAM <- resolve_bpparam(BPPARAM, parallel, n_processors)
+    BPPARAM <- resolve_bpparam(
+        BPPARAM,
+        parallel,
+        n_processors,
+        legacy_args_supplied = !missing(parallel) || !missing(n_processors)
+    )
     sceptre_object <- perform_status_check_and_update(
         sceptre_object,
         "assign_grnas"
@@ -513,7 +518,10 @@ run_qc_pt_1 <- function(
     # 7. Calibration with non-targeting controls fits responses on those
     # cells alone. Reuse fits only if the cells used for fitting agree.
     same_cells <- identical(current_cells_in_use, sceptre_object@cells_in_use)
-    same_controls <- identical(previous_controls, sceptre_object@grna_assignments$all_nt_idxs)
+    same_controls <- identical(
+        previous_controls,
+        sceptre_object@grna_assignments$all_nt_idxs
+    )
     if (!same_cells || !same_controls) {
         sceptre_object@response_precomputations <- list()
     }

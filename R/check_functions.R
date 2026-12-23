@@ -399,21 +399,6 @@ check_set_analysis_parameters <- function(
 }
 
 
-check_parallel_supported <- function(parallel, os_type = .Platform$OS.type) {
-    if (!is.logical(parallel) || length(parallel) != 1L || is.na(parallel)) {
-        stop("`parallel` should be a single logical value.")
-    }
-    if (parallel && identical(os_type, "windows")) {
-        stop(
-            "`parallel = TRUE` is not supported on Windows because it uses forked workers. ",
-            "Use `BPPARAM = BiocParallel::SnowParam(2)` instead.",
-            call. = FALSE
-        )
-    }
-    return(NULL)
-}
-
-
 check_assign_grna_inputs <- function(
     sceptre_object,
     assignment_method,

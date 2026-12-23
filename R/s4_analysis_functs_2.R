@@ -28,10 +28,11 @@
 #' memory for its own data and permutation draws. Socket workers need the
 #' installed package. For disk-backed screens, workers must have access to
 #' the count files at the same paths.
-#' @param parallel For compatibility, `TRUE` requests forked workers on Linux
-#' or macOS. Use either `parallel = TRUE` or `BPPARAM`.
-#' @param n_processors Number of forked workers (at least two) when
-#' `parallel = TRUE`. The default `"auto"` uses half the available physical
+#' @param parallel Deprecated. Use `BPPARAM`. For compatibility, `TRUE` uses
+#' forked workers on Linux and macOS and socket workers on Windows.
+#' @param n_processors Deprecated. Set the worker count in `BPPARAM`.
+#' With `parallel = TRUE`, specify at least two workers or use the default
+#' `"auto"`, which uses half the available physical
 #' cores, rounded down, with a minimum of one. Set the fraction with the
 #' `parallelly.availableCores.fraction` option.
 #' @param log_dir Parent directory for `sceptre_logs/`, where parallel
@@ -76,7 +77,12 @@ run_calibration_check <- function(
     output_amount = 1,
     BPPARAM = NULL
 ) {
-    BPPARAM <- resolve_bpparam(BPPARAM, parallel, n_processors)
+    BPPARAM <- resolve_bpparam(
+        BPPARAM,
+        parallel,
+        n_processors,
+        legacy_args_supplied = !missing(parallel) || !missing(n_processors)
+    )
     sceptre_object <- sceptre_object |>
         run_calibration_check_pt_1(
             n_calibration_pairs = n_calibration_pairs,
@@ -261,7 +267,12 @@ run_power_check <- function(
     BPPARAM = NULL
 ) {
     # 0. verify that function called in correct order
-    BPPARAM <- resolve_bpparam(BPPARAM, parallel, n_processors)
+    BPPARAM <- resolve_bpparam(
+        BPPARAM,
+        parallel,
+        n_processors,
+        legacy_args_supplied = !missing(parallel) || !missing(n_processors)
+    )
     sceptre_object <- skip_assign_grnas_and_run_qc(
         sceptre_object,
         BPPARAM,
@@ -359,7 +370,12 @@ run_discovery_analysis <- function(
     BPPARAM = NULL
 ) {
     # 0. verify that function called in correct order
-    BPPARAM <- resolve_bpparam(BPPARAM, parallel, n_processors)
+    BPPARAM <- resolve_bpparam(
+        BPPARAM,
+        parallel,
+        n_processors,
+        legacy_args_supplied = !missing(parallel) || !missing(n_processors)
+    )
     sceptre_object <- skip_assign_grnas_and_run_qc(
         sceptre_object,
         BPPARAM,
@@ -431,96 +447,44 @@ run_sceptre_analysis_high_level <- function(
     BPPARAM,
     log_dir
 ) {
-    # Restrict the design matrix to the cells used for response fitting.
-    # With NT controls, calibration uses only the non-targeting cells.
-    pairs <- dplyr::filter(response_grna_group_pairs, pass_qc)
-    response_ids <- unique(pairs$response_id)
-    assignments <- sceptre_object@grna_assignments
-    cells <- sceptre_object@cells_in_use
-    complement <- sceptre_object@control_group_complement
-    subset_to_nt_cells <- calibration_check && !complement
-    run_outer_regression <- calibration_check || complement
-    covariates <- sceptre_object@covariate_matrix[cells, , drop = FALSE]
-    if (subset_to_nt_cells) {
-        covariates <- covariates[assignments$all_nt_idxs, , drop = FALSE]
-    }
-
-    # Send each worker just the inputs for its step. The CRT fits responses
-    # before testing guide groups. Permutation tests fit and test together.
-    args <- list(
-        BPPARAM = BPPARAM,
-        print_progress = print_progress,
-        log_dir = log_dir,
-        analysis_type = analysis_type,
-        response_matrix = counts_for_workers(
-            get_response_matrix(sceptre_object),
-            BPPARAM,
-            response_ids
-        ),
-        response_precomputations = sceptre_object@response_precomputations,
-        covariate_matrix = covariates,
-        cells_in_use = cells,
-        subset_to_nt_cells = subset_to_nt_cells
-    )
     gc() |> invisible()
-    if (!sceptre_object@run_permutations && run_outer_regression) {
-        fit_args <- c(
-            list(
-                ids = response_ids,
-                FUN = fit_response_batch,
-                all_nt_idxs = assignments$all_nt_idxs
-            ),
-            args
-        )
-        fit_batches <- do.call(run_batches, fit_args)
-        args$response_precomputations <- c(
-            args$response_precomputations,
-            purrr::flatten(fit_batches)
-        )
-    }
 
-    # The two tests use the same pairs, fitted models and analysis settings.
-    test_args <- c(
-        args,
-        list(
-            response_grna_group_pairs = pairs,
-            grna_assignments = assignments,
-            seed = sceptre_object@seed,
-            calibration_check = calibration_check,
-            low_moi = sceptre_object@low_moi,
-            run_outer_regression = run_outer_regression,
-            B1 = sceptre_object@B1,
-            B2 = sceptre_object@B2,
-            B3 = sceptre_object@B3,
-            fit_parametric_curve = sceptre_object@resampling_approximation ==
-                "skew_normal",
-            output_amount = output_amount,
-            side_code = sceptre_object@side_code
-        )
+    # initialize the args to pass
+    args_to_pass <- list(
+        response_matrix = get_response_matrix(sceptre_object),
+        grna_assignments = sceptre_object@grna_assignments,
+        covariate_matrix = sceptre_object@covariate_matrix,
+        response_grna_group_pairs = response_grna_group_pairs |>
+            dplyr::filter(pass_qc),
+        output_amount = output_amount,
+        resampling_approximation = sceptre_object@resampling_approximation,
+        B1 = sceptre_object@B1,
+        B2 = sceptre_object@B2,
+        B3 = sceptre_object@B3,
+        seed = sceptre_object@seed,
+        calibration_check = calibration_check,
+        control_group_complement = sceptre_object@control_group_complement,
+        side_code = sceptre_object@side_code,
+        low_moi = sceptre_object@low_moi,
+        response_precomputations = sceptre_object@response_precomputations,
+        cells_in_use = sceptre_object@cells_in_use,
+        print_progress = print_progress,
+        BPPARAM = BPPARAM,
+        log_dir = log_dir,
+        analysis_type = analysis_type
     )
-    fits <- args$response_precomputations
-    if (sceptre_object@run_permutations) {
-        test_args$ids <- response_ids
-        test_args$FUN <- test_permutation_batch
-        test_args$control_group_complement <- complement
-        test_args$calibration_group_size <- sceptre_object@calibration_group_size
-        batches <- do.call(run_batches, test_args)
-        results <- lapply(batches, `[[`, "ret_pass_qc")
-        new_fits <- lapply(batches, `[[`, "precomp_out_list")
-        fits <- c(fits, purrr::flatten(new_fits))
+
+    # run the method
+    out <- if (sceptre_object@run_permutations) {
+        args_to_pass$calibration_group_size <- sceptre_object@calibration_group_size
+        do.call(what = "run_perm_test_in_memory", args = args_to_pass)
     } else {
-        test_args$ids <- unique(pairs$grna_group)
-        test_args$FUN <- test_crt_batch
-        if (run_outer_regression) {
-            test_args$n_fit_batches <- length(fit_batches)
-        }
-        results <- do.call(run_batches, test_args)
+        do.call(what = "run_crt_in_memory_v2", args = args_to_pass)
     }
 
-    # Restore pairs that failed QC and put their missing p-values last.
-    results <- data.table::rbindlist(results, fill = TRUE)
+    # wrangle the result and return
     final_result <- data.table::rbindlist(
-        list(results, dplyr::filter(response_grna_group_pairs, !pass_qc)),
+        list(out$result, response_grna_group_pairs |> dplyr::filter(!pass_qc)),
         fill = TRUE
     )
     data.table::setorderv(
@@ -528,7 +492,8 @@ run_sceptre_analysis_high_level <- function(
         cols = c("p_value", "response_id"),
         na.last = TRUE
     )
-    list(result = final_result, response_precomputations = fits)
+    out$result <- final_result
+    return(out)
 }
 
 

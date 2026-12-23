@@ -25,11 +25,12 @@ default is \code{"maximum"} in low MOI and \code{"mixture"} in high MOI.}
 \item{print_progress}{(optional; default \code{TRUE}) a logical indicating whether
 to print progress updates}
 
-\item{parallel}{For compatibility, \code{TRUE} requests forked workers on Linux
-or macOS. Use either \code{parallel = TRUE} or \code{BPPARAM}.}
+\item{parallel}{Deprecated. Use \code{BPPARAM}. For compatibility, \code{TRUE} uses
+forked workers on Linux and macOS and socket workers on Windows.}
 
-\item{n_processors}{Number of forked workers (at least two) when
-\code{parallel = TRUE}. The default \code{"auto"} uses half the available physical
+\item{n_processors}{Deprecated. Set the worker count in \code{BPPARAM}.
+With \code{parallel = TRUE}, specify at least two workers or use the default
+\code{"auto"}, which uses half the available physical
 cores, rounded down, with a minimum of one. Set the fraction with the
 \code{parallelly.availableCores.fraction} option.}
 
