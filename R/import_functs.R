@@ -599,14 +599,17 @@ import_data_from_cellranger_use_ondisc <- function(
     extra_covariates,
     directory_to_write
 ) {
-    # 1. Check the mapping before writing files. Passing it to ondisc
-    # would replace the original guide counts with vector sums.
+    # 1. Check the target table before ondisc creates any files.
     targets <- analysis_targets(grna_target_data_frame)
     directory_to_write <- prepare_directory_to_write(directory_to_write)
+
+    # With the target table, ondisc writes one row per vector.
+    # Pass NULL to save each guide's counts so sceptre can keep both matrices.
     out <- ondisc::create_odm_from_cellranger(
         directories_to_load = directories,
         directory_to_write = directory_to_write,
-        write_cellwise_covariates = FALSE
+        write_cellwise_covariates = FALSE,
+        grna_target_data_frame = NULL
     )
 
     # 2. check data imports
@@ -619,8 +622,8 @@ import_data_from_cellranger_use_ondisc <- function(
     ) |>
         invisible()
 
-    # 3. For vector screens, replace ondisc's guide summaries, including
-    # the maximum used for assignment.
+    # 3. If the table specifies vectors, sum the guide counts by vector.
+    # Use these sums for cell covariates and maximum assignment.
     vectors <- prepare_vectors(out$grna, grna_target_data_frame, targets)
     covariate_df <- out$cellwise_covariates
     if (!is.null(vectors)) {
