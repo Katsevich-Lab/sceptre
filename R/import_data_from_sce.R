@@ -45,8 +45,8 @@
 #'   colData = S4Vectors::DataFrame(batch = c("a", "b")),
 #'   altExps = list(grna = guides)
 #' )
-#' fit <- import_data_from_sce(sce, moi = "low")
-#' get_cell_covariates(fit)
+#' sceptre_object <- import_data_from_sce(sce, moi = "low")
+#' get_cell_covariates(sceptre_object)
 import_data_from_sce <- function(sce, moi) {
     if (!methods::is(sce, "SingleCellExperiment")) {
         stop("`sce` must be a SingleCellExperiment.")
@@ -83,7 +83,7 @@ import_data_from_sce <- function(sce, moi) {
     }
 
     # Use the same covariate checks, vector sums and QC as matrix import.
-    fit <- import_data(
+    sceptre_object <- import_data(
         response_matrix = sce_counts(sce, "response"),
         grna_matrix = sce_counts(guides, "grna"),
         grna_target_data_frame = sce_targets(guides),
@@ -94,23 +94,25 @@ import_data_from_sce <- function(sce, moi) {
 
     # Keep the annotated experiments, replacing only the storage format
     # of the two count matrices so sceptre can read them by row.
-    SummarizedExperiment::assay(sce, "counts") <- get_response_matrix(fit)
-    imported_guides <- SingleCellExperiment::altExp(fit@data, "grna")
+    SummarizedExperiment::assay(sce, "counts") <- get_response_matrix(
+        sceptre_object
+    )
+    imported_guides <- SingleCellExperiment::altExp(sceptre_object@data, "grna")
     SummarizedExperiment::assay(guides, "counts") <- get_screen_counts(
         imported_guides
     )
     SingleCellExperiment::altExp(sce, "grna") <- guides
-    if (has_vector_counts(fit@data)) {
+    if (has_vector_counts(sceptre_object@data)) {
         SingleCellExperiment::altExp(sce, "vector") <-
-            SingleCellExperiment::altExp(fit@data, "vector")
+            SingleCellExperiment::altExp(sceptre_object@data, "vector")
     }
 
     # The screen already contains the extra covariates in colData. Only
     # the computed metrics need to be copied from the matrix import.
-    metrics <- SingleCellExperiment::int_colData(fit@data)$sceptre
+    metrics <- SingleCellExperiment::int_colData(sceptre_object@data)$sceptre
     SingleCellExperiment::int_colData(sce)$sceptre <- metrics
-    fit@data <- sce
-    fit
+    sceptre_object@data <- sce
+    sceptre_object
 }
 
 

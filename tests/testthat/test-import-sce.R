@@ -31,46 +31,55 @@ annotated_screen <- function(ids = paste0("bc", 1:6)) {
 test_that("import preserves the screen and uses all cell annotations as extra covariates", {
     sce <- annotated_screen()
     original <- annotated_screen()
-    fit <- import_data_from_sce(sce, "low")
-    expect_true(methods::validObject(fit))
+    sceptre_object <- import_data_from_sce(sce, "low")
+    expect_true(methods::validObject(sceptre_object))
     expect_identical(sce, original)
 
     # Both annotations are available even when the formula uses only batch.
-    covariates <- get_cell_covariates(fit)
+    covariates <- get_cell_covariates(sceptre_object)
     expect_equal(covariates$response_n_umis, c(4, 2, 8, 4, 7, 9))
     expect_equal(covariates$response_p_mito, 1:6 / covariates$response_n_umis)
     expect_identical(covariates$batch, sce$batch)
     expect_identical(covariates$donor, sce$donor)
-    fit <- set_analysis_parameters(fit, formula_object = ~batch)
-    expect_identical(colnames(fit@covariate_matrix), c("(Intercept)", "batchy"))
+    sceptre_object <- set_analysis_parameters(
+        sceptre_object,
+        formula_object = ~batch
+    )
     expect_identical(
-        SummarizedExperiment::colData(fit@data),
+        colnames(sceptre_object@covariate_matrix),
+        c("(Intercept)", "batchy")
+    )
+    expect_identical(
+        SummarizedExperiment::colData(sceptre_object@data),
         SummarizedExperiment::colData(sce)
     )
     expect_identical(
-        SummarizedExperiment::rowData(fit@data),
+        SummarizedExperiment::rowData(sceptre_object@data),
         SummarizedExperiment::rowData(sce)
     )
-    expect_identical(S4Vectors::metadata(fit@data), S4Vectors::metadata(sce))
     expect_identical(
-        SingleCellExperiment::reducedDims(fit@data),
+        S4Vectors::metadata(sceptre_object@data),
+        S4Vectors::metadata(sce)
+    )
+    expect_identical(
+        SingleCellExperiment::reducedDims(sceptre_object@data),
         SingleCellExperiment::reducedDims(sce)
     )
     expect_identical(
-        SingleCellExperiment::altExp(fit@data, "protein"),
+        SingleCellExperiment::altExp(sceptre_object@data, "protein"),
         SingleCellExperiment::altExp(sce, "protein")
     )
     expect_identical(
-        SummarizedExperiment::assay(fit@data, "logcounts"),
+        SummarizedExperiment::assay(sceptre_object@data, "logcounts"),
         SummarizedExperiment::assay(sce, "logcounts")
     )
     expect_equal(
-        as.matrix(get_response_matrix(fit)),
+        as.matrix(get_response_matrix(sceptre_object)),
         SummarizedExperiment::assay(sce, "counts")
     )
     guides <- SingleCellExperiment::altExp(sce, "grna")
     expect_equal(
-        as.matrix(get_grna_matrix(fit)),
+        as.matrix(get_grna_matrix(sceptre_object)),
         SummarizedExperiment::assay(guides, "counts")
     )
 })
@@ -97,13 +106,19 @@ test_that("vector import preserves guide annotations and uses target coordinates
     SummarizedExperiment::rowData(guides)$target_start <- c(10, 40, NA)
     SummarizedExperiment::rowData(guides)$target_end <- c(20, 50, NA)
     SingleCellExperiment::altExp(sce, "grna") <- guides
-    fit <- import_data_from_sce(sce, "low")
-    expect_true(methods::validObject(fit))
-    expect_identical(rownames(get_grna_matrix(fit)), c("v", "nt"))
-    expect_equal(as.numeric(get_grna_matrix(fit)["v", ]), c(5, 0, 5, 0, 1, 5))
-    expect_equal(get_cell_covariates(fit)$grna_n_nonzero, c(1, 1, 1, 1, 2, 1))
+    sceptre_object <- import_data_from_sce(sce, "low")
+    expect_true(methods::validObject(sceptre_object))
+    expect_identical(rownames(get_grna_matrix(sceptre_object)), c("v", "nt"))
+    expect_equal(
+        as.numeric(get_grna_matrix(sceptre_object)["v", ]),
+        c(5, 0, 5, 0, 1, 5)
+    )
+    expect_equal(
+        get_cell_covariates(sceptre_object)$grna_n_nonzero,
+        c(1, 1, 1, 1, 2, 1)
+    )
     pairs <- construct_cis_pairs(
-        fit,
+        sceptre_object,
         distance_threshold = 0L,
         response_position_data_frame = data.frame(
             response_id = c("r1", "r2"),
@@ -112,14 +127,21 @@ test_that("vector import preserves guide annotations and uses target coordinates
         )
     )
     expect_identical(pairs$response_id, "r1")
-    fit <- set_analysis_parameters(
-        fit,
+    sceptre_object <- set_analysis_parameters(
+        sceptre_object,
         formula_object = ~1,
         discovery_pairs = pairs
     )
-    fit <- assign_grnas(fit, method = "thresholding", threshold = 5)
-    expect_equal(which(as.matrix(get_grna_assignments(fit))["v", ]), c(1, 3, 6))
-    stored <- SingleCellExperiment::altExp(fit@data, "grna")
+    sceptre_object <- assign_grnas(
+        sceptre_object,
+        method = "thresholding",
+        threshold = 5
+    )
+    expect_equal(
+        which(as.matrix(get_grna_assignments(sceptre_object))["v", ]),
+        c(1, 3, 6)
+    )
+    stored <- SingleCellExperiment::altExp(sceptre_object@data, "grna")
     expect_identical(
         SummarizedExperiment::rowData(stored),
         SummarizedExperiment::rowData(guides)
@@ -137,10 +159,10 @@ test_that("vector import preserves guide annotations and uses target coordinates
 
 test_that("cell IDs come from the screen, stored barcodes or column order", {
     check_ids <- function(sce, ids) {
-        fit <- import_data_from_sce(sce, "high")
-        expect_identical(colnames(get_response_matrix(fit)), ids)
-        expect_identical(colnames(get_grna_matrix(fit)), ids)
-        expect_identical(rownames(get_cell_covariates(fit)), ids)
+        sceptre_object <- import_data_from_sce(sce, "high")
+        expect_identical(colnames(get_response_matrix(sceptre_object)), ids)
+        expect_identical(colnames(get_grna_matrix(sceptre_object)), ids)
+        expect_identical(rownames(get_cell_covariates(sceptre_object)), ids)
     }
     sce <- annotated_screen()
     colnames(sce) <- as.character(6:1)
@@ -261,12 +283,12 @@ test_that("annotated and matrix imports give the same model and assignments", {
         SingleCellExperiment::int_colData(actual@data)$sceptre,
         SingleCellExperiment::int_colData(expected@data)$sceptre
     )
-    analyze <- function(object) {
-        fit <- set_analysis_parameters(object)
-        fit <- assign_grnas(fit, method = "maximum")
+    analyze <- function(sceptre_object) {
+        sceptre_object <- set_analysis_parameters(sceptre_object)
+        sceptre_object <- assign_grnas(sceptre_object, method = "maximum")
         list(
-            design = fit@covariate_matrix,
-            assignments = get_grna_assignments(fit)
+            design = sceptre_object@covariate_matrix,
+            assignments = get_grna_assignments(sceptre_object)
         )
     }
     result <- analyze(actual)
@@ -277,8 +299,8 @@ test_that("annotated and matrix imports give the same model and assignments", {
 
 test_that("cell annotations and QC metrics follow the same cell order", {
     sce <- annotated_screen()
-    fit <- import_data_from_sce(sce, "low")
-    metrics <- SingleCellExperiment::int_colData(fit@data)$sceptre
+    sceptre_object <- import_data_from_sce(sce, "low")
+    metrics <- SingleCellExperiment::int_colData(sceptre_object@data)$sceptre
     expect_identical(
         names(metrics),
         c(
@@ -289,14 +311,14 @@ test_that("cell annotations and QC metrics follow the same cell order", {
             "grna_n_umis"
         )
     )
-    expected <- get_cell_covariates(fit)
+    expected <- get_cell_covariates(sceptre_object)
     expect_identical(names(expected), c(names(metrics), "batch", "donor"))
 
     # Reordering the cells and editing batch should both be visible in the getter.
     keep <- c(4L, 1L, 3L)
-    fit@data <- fit@data[, keep]
-    fit@data$batch <- c("x", "y", "z")
+    sceptre_object@data <- sceptre_object@data[, keep]
+    sceptre_object@data$batch <- c("x", "y", "z")
     expected <- expected[keep, ]
-    expected$batch <- fit@data$batch
-    expect_identical(get_cell_covariates(fit), expected)
+    expected$batch <- sceptre_object@data$batch
+    expect_identical(get_cell_covariates(sceptre_object), expected)
 })

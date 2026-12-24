@@ -58,6 +58,6 @@ sce <- SingleCellExperiment::SingleCellExperiment(
   colData = S4Vectors::DataFrame(batch = c("a", "b")),
   altExps = list(grna = guides)
 )
-fit <- import_data_from_sce(sce, moi = "low")
-get_cell_covariates(fit)
+sceptre_object <- import_data_from_sce(sce, moi = "low")
+get_cell_covariates(sceptre_object)
 }
