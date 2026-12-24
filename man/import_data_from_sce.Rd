@@ -41,14 +41,17 @@ For mitochondrial QC, sceptre checks \code{rowData(sce)$gene_name} for the
 Supply gene symbols if IDs are Ensembl IDs. With no matches, sceptre
 skips mitochondrial QC.
 
-Cell order must agree across assays. Import keeps the screen's cell IDs,
-falling back to stored barcodes, then \code{cell_1}, \code{cell_2}, ... in order.
+Cell order must agree across assays, alternative experiments and reduced
+dimensions. Import keeps the screen's cell IDs, falling back to stored
+barcodes, then \code{cell_1}, \code{cell_2}, ... in order.
 After a rename, an experiment may retain its original barcodes if they
 share no IDs with the new names. Stored labels within it must agree.
 
 All \code{colData(sce)} columns become \code{extra_covariates} as in \code{\link[=import_data]{import_data()}}.
-Give them unique names and numeric, logical, character or factor values
-without missing or infinite entries. The default formula considers every column.
+Give each column a unique name and one numeric, logical, character or
+factor value per cell. Split matrices into separate columns before import.
+Missing and infinite values are not allowed. The default formula considers
+every column.
 The names \code{response_n_nonzero}, \code{response_n_umis}, \code{response_p_mito},
 \code{grna_n_nonzero} and \code{grna_n_umis} are reserved for computed QC metrics.
 }

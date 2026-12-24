@@ -120,6 +120,37 @@ test_that("import uses stored barcodes or generates IDs in column order", {
         colnames(import_data_from_sce(sce, "low")@data),
         paste0("cell_", 1:6)
     )
+
+    # Only the protein experiment has barcodes.
+    protein <- SingleCellExperiment::altExp(sce, "protein")
+    colnames(protein) <- letters[1:6]
+    SingleCellExperiment::altExp(
+        sce,
+        "protein",
+        withDimnames = FALSE
+    ) <- protein
+    expect_identical(
+        colnames(import_data_from_sce(sce, "low")@data),
+        letters[1:6]
+    )
+})
+
+test_that("import preserves the original labels on other assays after a rename", {
+    sce <- annotated_screen()
+    colnames(sce) <- letters[1:6]
+    other_assays <- function(sce) {
+        guides <- SingleCellExperiment::altExp(
+            sce,
+            "grna",
+            withDimnames = FALSE
+        )
+        list(
+            SummarizedExperiment::assays(sce, withDimnames = FALSE)$logcounts,
+            SummarizedExperiment::assays(guides, withDimnames = FALSE)$detected
+        )
+    }
+    screen <- import_data_from_sce(sce, "low")@data
+    expect_identical(other_assays(screen), other_assays(sce))
 })
 
 test_that("renaming cells before editing the screen preserves alignment", {
@@ -161,10 +192,20 @@ test_that("shared labels cannot hide swapped features or cells", {
         counts[3:1, ]
     )
     expect_error(import_data_from_sce(sce, "low"), "row IDs")
-    SingleCellExperiment::altExp(sce, "grna") <- replace_counts(
-        guides,
-        counts[, 6:1]
-    )
+    for (name in c("grna", "protein")) {
+        sce <- annotated_screen()
+        experiment <- SingleCellExperiment::altExp(sce, name)
+        counts <- SummarizedExperiment::assay(experiment, "counts")
+        SingleCellExperiment::altExp(sce, name) <- replace_counts(
+            experiment,
+            counts[, 6:1, drop = FALSE]
+        )
+        expect_error(import_data_from_sce(sce, "low"), "same order")
+    }
+
+    sce <- annotated_screen()
+    pca <- SingleCellExperiment::reducedDim(sce, "PCA")[6:1, ]
+    SingleCellExperiment::reducedDim(sce, "PCA", withDimnames = FALSE) <- pca
     expect_error(import_data_from_sce(sce, "low"), "same order")
 
     # Swapping bc1 and bc2 must still fail if another cell was renamed.
@@ -189,11 +230,19 @@ test_that("import checks the screen structure and all cell annotations", {
 
     sce <- annotated_screen()
     sce$donor <- 1:6
-    names(SummarizedExperiment::colData(sce)) <- c("batch", "batch")
-    expect_error(import_data_from_sce(sce, "low"), "unique name")
+    for (name in c("batch", "", NA_character_)) {
+        names(SummarizedExperiment::colData(sce)) <- c("batch", name)
+        expect_error(import_data_from_sce(sce, "low"), "unique name")
+    }
     sce <- annotated_screen()
     sce$batch[1L] <- NA
     expect_error(import_data_from_sce(sce, "low"), "NA values")
+
+    sce <- annotated_screen()
+    sce$scores <- matrix(1:12, ncol = 2)
+    expect_error(import_data_from_sce(sce, "low"), "scores")
+    sce$scores <- S4Vectors::DataFrame(left = 1:6, right = 6:1)
+    expect_error(import_data_from_sce(sce, "low"), "scores")
 })
 
 import_guides <- function(data) {

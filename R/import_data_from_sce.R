@@ -20,14 +20,17 @@
 #' Supply gene symbols if IDs are Ensembl IDs. With no matches, sceptre
 #' skips mitochondrial QC.
 #'
-#' Cell order must agree across assays. Import keeps the screen's cell IDs,
-#' falling back to stored barcodes, then `cell_1`, `cell_2`, ... in order.
+#' Cell order must agree across assays, alternative experiments and reduced
+#' dimensions. Import keeps the screen's cell IDs, falling back to stored
+#' barcodes, then `cell_1`, `cell_2`, ... in order.
 #' After a rename, an experiment may retain its original barcodes if they
 #' share no IDs with the new names. Stored labels within it must agree.
 #'
 #' All `colData(sce)` columns become `extra_covariates` as in [import_data()].
-#' Give them unique names and numeric, logical, character or factor values
-#' without missing or infinite entries. The default formula considers every column.
+#' Give each column a unique name and one numeric, logical, character or
+#' factor value per cell. Split matrices into separate columns before import.
+#' Missing and infinite values are not allowed. The default formula considers
+#' every column.
 #' The names `response_n_nonzero`, `response_n_umis`, `response_p_mito`,
 #' `grna_n_nonzero` and `grna_n_umis` are reserved for computed QC metrics.
 #'
@@ -55,18 +58,18 @@ import_data_from_sce <- function(sce, moi) {
     if (!methods::is(sce, "SingleCellExperiment")) {
         stop("`sce` must be a SingleCellExperiment.")
     }
-    experiments <- SingleCellExperiment::altExpNames(sce)
-    if (sum(experiments %in% "grna") != 1L) {
+    # Read each experiment's own cell IDs. By default, altExps() replaces
+    # them with the screen's IDs, which can hide a different cell order.
+    experiments <- SingleCellExperiment::altExps(sce, withDimnames = FALSE)
+    if (sum(names(experiments) %in% "grna") != 1L) {
         stop("Supply one alternative experiment named `grna`.")
     }
-    if ("vector" %in% experiments) {
+    if ("vector" %in% names(experiments)) {
         stop("Rename the `vector` experiment. This name is reserved for sums.")
     }
 
-    # Check the guide experiment's own cell names before applying the
-    # screen's names. A mismatch can reveal that cells are out of order.
-    guides <- SingleCellExperiment::altExp(sce, "grna", withDimnames = FALSE)
-    cell_ids <- sce_cell_ids(sce, guides)
+    guides <- experiments[["grna"]]
+    cell_ids <- sce_cell_ids(sce, experiments)
     colnames(sce) <- colnames(guides) <- cell_ids
 
     # We identify mitochondrial genes by the MT- prefix in their symbols.
@@ -78,10 +81,22 @@ import_data_from_sce <- function(sce, moi) {
         default = rownames(sce)
     )
 
-    # With two columns named batch, a formula like ~ batch is ambiguous.
+    # Formulas refer to columns by name. A blank name can become Var.1
+    # during conversion, and two columns named batch make ~ batch ambiguous.
     cell_metadata <- SummarizedExperiment::colData(sce)
-    if (anyDuplicated(names(cell_metadata))) {
-        stop("Give each column of `colData(sce)` a unique name.")
+    fields <- names(cell_metadata)
+    if (
+        anyNA(fields) || any(!nzchar(trimws(fields))) || anyDuplicated(fields)
+    ) {
+        stop("Give each column of `colData(sce)` a nonblank, unique name.")
+    }
+
+    # as.data.frame() would split a matrix or nested table into several
+    # covariates, each eligible for inclusion in the default formula.
+    for (field in fields) {
+        if (!is.null(dim(cell_metadata[[field]]))) {
+            stop("Supply one value per cell in `colData(sce)$", field, "`.")
+        }
     }
 
     # Use the same covariate checks, vector sums and QC as matrix import.
@@ -102,10 +117,13 @@ import_data_from_sce <- function(sce, moi) {
     # Read individual guides from the grna experiment. With vector_id,
     # get_grna_matrix() would give us the vector sums instead.
     raw_guides <- SingleCellExperiment::altExp(processed, "grna")
-    SummarizedExperiment::assay(sce, "counts") <- get_screen_counts(processed)
-    SummarizedExperiment::assay(guides, "counts") <- get_screen_counts(
-        raw_guides
-    )
+
+    # Replace only the counts. By default, the setter also rewrites the
+    # labels on other assays, which can erase their original barcodes.
+    SummarizedExperiment::assay(sce, "counts", withDimnames = FALSE) <-
+        get_screen_counts(processed)
+    SummarizedExperiment::assay(guides, "counts", withDimnames = FALSE) <-
+        get_screen_counts(raw_guides)
     SingleCellExperiment::altExp(sce, "grna") <- guides
     if (has_vector_counts(processed)) {
         SingleCellExperiment::altExp(sce, "vector") <-
@@ -183,16 +201,25 @@ sce_counts <- function(experiment, label) {
 }
 
 
-# Return one cell ID per column, in the order shared by both experiments.
+# Return one cell ID per column, in the order shared across the screen.
 # Prefer the screen's names, then stored barcodes, then cell_1, cell_2, ...
-sce_cell_ids <- function(sce, guides) {
+sce_cell_ids <- function(sce, experiments) {
     stored_ids <- function(experiment) {
         assays <- SummarizedExperiment::assays(experiment, withDimnames = FALSE)
         labels <- Filter(Negate(is.null), lapply(assays, colnames))
         if (length(labels)) resolve_cell_ids(labels, ncol(experiment))
     }
+
+    # Assays store cells in columns. Reduced dimensions such as PCA store
+    # one cell per row. Compare their labels before applying the screen's IDs.
+    embeddings <- SingleCellExperiment::reducedDims(sce, withDimnames = FALSE)
+    sources <- c(
+        list(stored_ids(sce)),
+        lapply(experiments, colnames),
+        lapply(experiments, stored_ids),
+        lapply(embeddings, rownames)
+    )
     current <- colnames(sce)
-    sources <- list(stored_ids(sce), stored_ids(guides), colnames(guides))
     if (is.null(current)) {
         return(resolve_cell_ids(sources, ncol(sce)))
     }
