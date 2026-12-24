@@ -162,9 +162,8 @@ new_screen <- function(
         colData = extras
     )
 
-    # An annotated screen can have many more columns in colData. Save the
-    # names of the selected extras in order and keep their values in colData.
-    S4Vectors::metadata(metrics)$extra_covariates <- names(extras)
+    # Keep colData for the original annotations. Store the computed metrics
+    # alongside them so both follow the cells when the screen is subset.
     SingleCellExperiment::int_colData(screen)$sceptre <- metrics
 
     guides <- SummarizedExperiment::SummarizedExperiment(

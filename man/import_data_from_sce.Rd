@@ -4,21 +4,18 @@
 \alias{import_data_from_sce}
 \title{Import an annotated SingleCellExperiment}
 \usage{
-import_data_from_sce(sce, moi, extra_covariates = character())
+import_data_from_sce(sce, moi)
 }
 \arguments{
 \item{sce}{A \link[SingleCellExperiment:SingleCellExperiment]{SingleCellExperiment::SingleCellExperiment} with cells in columns.}
 
 \item{moi}{a string indicating the MOI of the dataset, either "low" or
 "high".}
-
-\item{extra_covariates}{Names of columns in \code{colData(sce)} to include
-alongside the covariates computed by sceptre. The default selects none.}
 }
 \value{
 A \linkS4class{sceptre_object} containing the annotated screen. Import
-leaves \code{sce} unchanged. \code{\link[=get_cell_covariates]{get_cell_covariates()}} returns only the computed
-and selected covariates.
+leaves \code{sce} unchanged. \code{\link[=get_cell_covariates]{get_cell_covariates()}} returns the computed
+QC metrics followed by all columns of \code{colData(sce)}.
 }
 \description{
 Use the \code{counts} assay for responses and the \code{counts} assay of the
@@ -42,6 +39,14 @@ values missing for a guide without coordinates. The guide experiment's
 Cells must be in the same order across assays. Import keeps the screen's
 column names. If absent, it uses the assays' stored cell IDs or
 assigns \code{"cell_1"}, \code{"cell_2"}, ... in column order if none are available.
+
+sceptre treats all columns of \code{colData(sce)} as \code{extra_covariates} in
+\code{\link[=import_data]{import_data()}}. It checks every column at import and considers each
+one when constructing the default formula. Give each column a unique
+name. Use numeric, logical, character or factor columns with no missing
+or infinite values.
+The names \code{response_n_nonzero}, \code{response_n_umis}, \code{response_p_mito},
+\code{grna_n_nonzero} and \code{grna_n_umis} are reserved for computed QC metrics.
 }
 \examples{
 guides <- SummarizedExperiment::SummarizedExperiment(
@@ -53,6 +58,6 @@ sce <- SingleCellExperiment::SingleCellExperiment(
   colData = S4Vectors::DataFrame(batch = c("a", "b")),
   altExps = list(grna = guides)
 )
-fit <- import_data_from_sce(sce, moi = "low", extra_covariates = "batch")
+fit <- import_data_from_sce(sce, moi = "low")
 get_cell_covariates(fit)
 }

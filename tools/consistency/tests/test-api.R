@@ -9,7 +9,7 @@ test_that("the SCE API extends the frozen names and signatures", {
     expect_identical(current$formals[frozen$exports], frozen$formals)
     expect_identical(
         current$formals$import_data_from_sce,
-        list(sce = "", moi = "", extra_covariates = "character()")
+        list(sce = "", moi = "")
     )
     expect_identical(current$formals$updateObject, list(object = "", ... = "", verbose = "FALSE"))
     expect_identical(current$methods$print, frozen$methods$print)

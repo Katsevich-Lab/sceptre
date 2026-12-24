@@ -21,13 +21,19 @@
 #' column names. If absent, it uses the assays' stored cell IDs or
 #' assigns `"cell_1"`, `"cell_2"`, ... in column order if none are available.
 #'
+#' sceptre treats all columns of `colData(sce)` as `extra_covariates` in
+#' [import_data()]. It checks every column at import and considers each
+#' one when constructing the default formula. Give each column a unique
+#' name. Use numeric, logical, character or factor columns with no missing
+#' or infinite values.
+#' The names `response_n_nonzero`, `response_n_umis`, `response_p_mito`,
+#' `grna_n_nonzero` and `grna_n_umis` are reserved for computed QC metrics.
+#'
 #' @param sce A [SingleCellExperiment::SingleCellExperiment] with cells in columns.
 #' @inheritParams import_data
-#' @param extra_covariates Names of columns in `colData(sce)` to include
-#'   alongside the covariates computed by sceptre. The default selects none.
 #' @return A [sceptre_object-class] containing the annotated screen. Import
-#'   leaves `sce` unchanged. [get_cell_covariates()] returns only the computed
-#'   and selected covariates.
+#'   leaves `sce` unchanged. [get_cell_covariates()] returns the computed
+#'   QC metrics followed by all columns of `colData(sce)`.
 #' @export
 #' @examples
 #' guides <- SummarizedExperiment::SummarizedExperiment(
@@ -39,9 +45,9 @@
 #'   colData = S4Vectors::DataFrame(batch = c("a", "b")),
 #'   altExps = list(grna = guides)
 #' )
-#' fit <- import_data_from_sce(sce, moi = "low", extra_covariates = "batch")
+#' fit <- import_data_from_sce(sce, moi = "low")
 #' get_cell_covariates(fit)
-import_data_from_sce <- function(sce, moi, extra_covariates = character()) {
+import_data_from_sce <- function(sce, moi) {
     if (!methods::is(sce, "SingleCellExperiment")) {
         stop("`sce` must be a SingleCellExperiment.")
     }
@@ -58,19 +64,7 @@ import_data_from_sce <- function(sce, moi, extra_covariates = character()) {
     cell_ids <- sce_cell_ids(sce, guides)
     colnames(sce) <- colnames(guides) <- cell_ids
 
-    # Read only the annotations used for analysis. Other columns can contain
-    # objects that cannot be converted to a base R data frame.
-    cells <- SummarizedExperiment::colData(sce)
-    if (
-        !is.character(extra_covariates) ||
-            anyNA(extra_covariates) ||
-            anyDuplicated(extra_covariates) ||
-            !all(extra_covariates %in% names(cells)) ||
-            anyDuplicated(names(cells)[names(cells) %in% extra_covariates])
-    ) {
-        stop("`extra_covariates` must name distinct columns of `colData(sce)`.")
-    }
-    selected <- cells[, extra_covariates, drop = FALSE]
+    # For mitochondrial QC, prefer gene symbols to IDs such as Ensembl IDs.
     gene_names <- SummarizedExperiment::rowData(sce)[["gene_name"]]
     if (is.null(gene_names)) {
         gene_names <- rownames(sce)
@@ -81,13 +75,20 @@ import_data_from_sce <- function(sce, moi, extra_covariates = character()) {
         }
     }
 
-    # Use the matrix importer for the same vector sums, QC and assignment inputs.
+    # A formula refers to each covariate by name. With duplicate names,
+    # R would silently use only the first matching column.
+    cells <- SummarizedExperiment::colData(sce)
+    if (anyDuplicated(names(cells))) {
+        stop("Give each column of `colData(sce)` a unique name.")
+    }
+
+    # Use the same covariate checks, vector sums and QC as matrix import.
     fit <- import_data(
         response_matrix = sce_counts(sce, "response"),
         grna_matrix = sce_counts(guides, "grna"),
         grna_target_data_frame = sce_targets(guides),
         moi = moi,
-        extra_covariates = as.data.frame(selected, optional = TRUE),
+        extra_covariates = as.data.frame(cells, optional = TRUE),
         response_names = gene_names
     )
 
@@ -104,8 +105,8 @@ import_data_from_sce <- function(sce, moi, extra_covariates = character()) {
             SingleCellExperiment::altExp(fit@data, "vector")
     }
 
-    # Copy the QC metrics and the names of the selected extras onto the
-    # original screen so we keep all its annotations, including unselected ones.
+    # The screen already contains the extra covariates in colData. Only
+    # the computed metrics need to be copied from the matrix import.
     metrics <- SingleCellExperiment::int_colData(fit@data)$sceptre
     SingleCellExperiment::int_colData(sce)$sceptre <- metrics
     fit@data <- sce

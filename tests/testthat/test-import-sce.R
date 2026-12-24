@@ -20,8 +20,7 @@ annotated_screen <- function(ids = paste0("bc", 1:6)) {
         rowData = S4Vectors::DataFrame(gene_name = c("MT-A", "B")),
         colData = S4Vectors::DataFrame(
             batch = rep(c("x", "y"), 3),
-            donor = rep(1:3, each = 2),
-            response_n_umis = rep(-1, 6)
+            donor = rep(1:3, each = 2)
         ),
         altExps = list(grna = guides, protein = guides),
         reducedDims = list(PCA = matrix(1:12, ncol = 2)),
@@ -29,20 +28,19 @@ annotated_screen <- function(ids = paste0("bc", 1:6)) {
     )
 }
 
-test_that("import keeps the annotated screen separate from model covariates", {
+test_that("import preserves the screen and uses all cell annotations as extra covariates", {
     sce <- annotated_screen()
     original <- annotated_screen()
-    fit <- import_data_from_sce(sce, "low", extra_covariates = "batch")
+    fit <- import_data_from_sce(sce, "low")
     expect_true(methods::validObject(fit))
     expect_identical(sce, original)
 
-    # The original library sizes are deliberately wrong. The model should
-    # see fresh QC metrics and only the selected extra column.
+    # Both annotations are available even when the formula uses only batch.
     covariates <- get_cell_covariates(fit)
     expect_equal(covariates$response_n_umis, c(4, 2, 8, 4, 7, 9))
     expect_equal(covariates$response_p_mito, 1:6 / covariates$response_n_umis)
     expect_identical(covariates$batch, sce$batch)
-    expect_false("donor" %in% names(covariates))
+    expect_identical(covariates$donor, sce$donor)
     fit <- set_analysis_parameters(fit, formula_object = ~batch)
     expect_identical(colnames(fit@covariate_matrix), c("(Intercept)", "batchy"))
     expect_identical(
@@ -75,18 +73,20 @@ test_that("import keeps the annotated screen separate from model covariates", {
         as.matrix(get_grna_matrix(fit)),
         SummarizedExperiment::assay(guides, "counts")
     )
-    expect_false(
-        "batch" %in%
-            names(get_cell_covariates(import_data_from_sce(sce, "low")))
-    )
-    expect_error(
-        import_data_from_sce(sce, "low", "unknown"),
-        "extra_covariates"
-    )
-    expect_error(
-        import_data_from_sce(sce, "low", c("batch", "batch")),
-        "extra_covariates"
-    )
+})
+
+test_that("import checks all cell covariates before fitting a model", {
+    sce <- annotated_screen()
+    names(SummarizedExperiment::colData(sce)) <- c("batch", "batch")
+    expect_error(import_data_from_sce(sce, "low"), "unique name")
+
+    sce <- annotated_screen()
+    sce$response_n_umis <- seq_len(ncol(sce))
+    expect_error(import_data_from_sce(sce, "low"), "reserved")
+
+    sce <- annotated_screen()
+    sce$donor[1L] <- NA
+    expect_error(import_data_from_sce(sce, "low"), "NA values")
 })
 
 test_that("vector import preserves guide annotations and uses target coordinates for cis pairs", {
@@ -137,7 +137,7 @@ test_that("vector import preserves guide annotations and uses target coordinates
 
 test_that("cell IDs come from the screen, stored barcodes or column order", {
     check_ids <- function(sce, ids) {
-        fit <- import_data_from_sce(sce, "high", "batch")
+        fit <- import_data_from_sce(sce, "high")
         expect_identical(colnames(get_response_matrix(fit)), ids)
         expect_identical(colnames(get_grna_matrix(fit)), ids)
         expect_identical(rownames(get_cell_covariates(fit)), ids)
@@ -234,13 +234,15 @@ test_that("annotated and matrix imports give the same model and assignments", {
         assays = list(counts = input$grna_matrix),
         rowData = S4Vectors::DataFrame(grna_target = targets$grna_target[index])
     )
+    # The default formula includes batch but omits a donor with 20 levels.
+    # Both columns must still be available from get_cell_covariates().
+    input$extra_covariates$donor <- factor(seq_len(ncol(input$response_matrix)) %% 20L)
     sce <- SingleCellExperiment::SingleCellExperiment(
         assays = list(counts = input$response_matrix),
         colData = input$extra_covariates,
         altExps = list(grna = guides)
     )
-    sce$unused <- rep(NA, ncol(sce))
-    actual <- import_data_from_sce(sce, "low", "batch")
+    actual <- import_data_from_sce(sce, "low")
     expected <- import_data(
         input$response_matrix,
         input$grna_matrix,
@@ -253,7 +255,7 @@ test_that("annotated and matrix imports give the same model and assignments", {
     expect_identical(get_cell_covariates(actual), get_cell_covariates(expected))
     expect_identical(
         names(SummarizedExperiment::colData(expected@data)),
-        "batch"
+        c("batch", "donor")
     )
     expect_identical(
         SingleCellExperiment::int_colData(actual@data)$sceptre,
@@ -267,12 +269,15 @@ test_that("annotated and matrix imports give the same model and assignments", {
             assignments = get_grna_assignments(fit)
         )
     }
-    expect_equal(analyze(actual), analyze(expected))
+    result <- analyze(actual)
+    expect_equal(result, analyze(expected))
+    expect_true(any(startsWith(colnames(result$design), "batch")))
+    expect_false(any(startsWith(colnames(result$design), "donor")))
 })
 
-test_that("selected annotations follow cell order and are stored only once", {
+test_that("cell annotations and QC metrics follow the same cell order", {
     sce <- annotated_screen()
-    fit <- import_data_from_sce(sce, "low", c("donor", "batch"))
+    fit <- import_data_from_sce(sce, "low")
     metrics <- SingleCellExperiment::int_colData(fit@data)$sceptre
     expect_identical(
         names(metrics),
@@ -285,10 +290,9 @@ test_that("selected annotations follow cell order and are stored only once", {
         )
     )
     expected <- get_cell_covariates(fit)
-    expect_identical(names(expected), c(names(metrics), "donor", "batch"))
+    expect_identical(names(expected), c(names(metrics), "batch", "donor"))
 
-    # The getter must read the selected columns from the screen, even
-    # after cells have been reordered and an annotation has changed.
+    # Reordering the cells and editing batch should both be visible in the getter.
     keep <- c(4L, 1L, 3L)
     fit@data <- fit@data[, keep]
     fit@data$batch <- c("x", "y", "z")

@@ -23,9 +23,8 @@ get_cell_covariates(sceptre_object)
 \code{sceptre_object}.
 
 \code{get_cell_covariates()} returns a data frame with computed QC metrics
-first, followed by extra covariates in the order selected at import.
-Other columns in an annotated \link[SingleCellExperiment:SingleCellExperiment]{SingleCellExperiment::SingleCellExperiment}
-stay on the screen and do not enter the model.
+followed by the extra covariates. For \code{\link[=import_data_from_sce]{import_data_from_sce()}}, the
+extra covariates are all columns of \code{colData(sce)}.
 
 If you supplied \code{vector_id} at import, \code{get_grna_matrix()} returns one row
 per vector, summed over its guides. In \code{get_cell_covariates()}, \code{grna_n_umis}

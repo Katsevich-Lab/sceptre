@@ -14,9 +14,8 @@
 #' `sceptre_object`.
 #'
 #' `get_cell_covariates()` returns a data frame with computed QC metrics
-#' first, followed by extra covariates in the order selected at import.
-#' Other columns in an annotated [SingleCellExperiment::SingleCellExperiment]
-#' stay on the screen and do not enter the model.
+#' followed by the extra covariates. For [import_data_from_sce()], the
+#' extra covariates are all columns of `colData(sce)`.
 #'
 #' If you supplied `vector_id` at import, `get_grna_matrix()` returns one row
 #' per vector, summed over its guides. In `get_cell_covariates()`, `grna_n_umis`
@@ -65,13 +64,8 @@ get_cell_covariates <- function(sceptre_object) {
     screen <- get_screen(sceptre_object)
     metrics <- SingleCellExperiment::int_colData(screen)$sceptre
 
-    # Read only the selected annotations. For example, if colData already
-    # has response_n_umis, we still use the count sceptre computed.
-    extra_names <- S4Vectors::metadata(metrics)$extra_covariates
-    extras <- SummarizedExperiment::colData(screen)[, extra_names, drop = FALSE]
-
     # The automatic formula uses this column order for every importer.
-    covariates <- cbind(metrics, extras)
+    covariates <- cbind(metrics, SummarizedExperiment::colData(screen))
     rownames(covariates) <- colnames(screen)
     as.data.frame(covariates, optional = TRUE)
 }
