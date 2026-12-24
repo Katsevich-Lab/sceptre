@@ -104,8 +104,8 @@ import_data_from_sce <- function(sce, moi, extra_covariates = character()) {
             SingleCellExperiment::altExp(fit@data, "vector")
     }
 
-    # Transfer the computed metrics and column selection. The selected
-    # values already live in the original screen's colData.
+    # Copy the QC metrics and the names of the selected extras onto the
+    # original screen so we keep all its annotations, including unselected ones.
     metrics <- SingleCellExperiment::int_colData(fit@data)$sceptre
     SingleCellExperiment::int_colData(sce)$sceptre <- metrics
     fit@data <- sce

@@ -152,17 +152,19 @@ new_screen <- function(
     columns <- S4Vectors::DataFrame(covariates, check.names = FALSE)
     rownames(columns) <- cell_ids
 
-    # Keep user annotations in colData and store sceptre's QC metrics separately.
+    # The importers pass one table containing both QC metrics and extra
+    # covariates. Only the QC metrics can have reserved names.
     computed <- names(columns) %in% reserved_covariate_names
+    metrics <- columns[, computed, drop = FALSE]
+    extras <- columns[, !computed, drop = FALSE]
     screen <- SingleCellExperiment::SingleCellExperiment(
         assays = list(counts = response_matrix),
-        colData = columns[, !computed, drop = FALSE]
+        colData = extras
     )
 
-    # The automatic formula uses the original column order. The object's
-    # covariate_names slot lists the same names alphabetically for display.
-    metrics <- columns[, computed, drop = FALSE]
-    S4Vectors::metadata(metrics)$covariate_names <- names(columns)
+    # An annotated screen can have many more columns in colData. Save the
+    # names of the selected extras in order and keep their values in colData.
+    S4Vectors::metadata(metrics)$extra_covariates <- names(extras)
     SingleCellExperiment::int_colData(screen)$sceptre <- metrics
 
     guides <- SummarizedExperiment::SummarizedExperiment(
