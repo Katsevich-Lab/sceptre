@@ -60,8 +60,9 @@ restructuring that moves or redefines slots may set
 and the pull request must say so.
 
 The SCE migration checks the unchanged names and signatures against the
-released API snapshot and asserts the new `updateObject()` export and the new class
-layout in the R API test. The saved-object case opens its original RDS and
+released API snapshot. The R API test also checks the new class layout and
+both new exports, `updateObject()` and `import_data_from_sce()`.
+The saved-object case opens its original RDS and
 calls `updateObject()` before checking the original results.
 
 The Parse fixture has no barcodes. For the public `import_parse` comparison

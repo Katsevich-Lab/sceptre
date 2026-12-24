@@ -1,8 +1,9 @@
 #' A sceptre analysis
 #'
 #' A `sceptre_object` holds a screen and the analysis performed on it.
-#' Create one with [import_data()], [import_data_from_cellranger()] or
-#' [import_data_from_parse()]. As you run each step, save the returned
+#' Create one with [import_data()], [import_data_from_cellranger()],
+#' [import_data_from_parse()] or [import_data_from_sce()].
+#' As you run each step, save the returned
 #' object to keep its settings, gRNA assignments, quality control (QC)
 #' decisions and results.
 #'
@@ -185,12 +186,19 @@ screen_cell_ids <- function(response_matrix, grna_matrix, covariates) {
         guide = colnames(grna_matrix),
         covariates = if (has_explicit_row_names) rownames(covariates)
     )
+    resolve_cell_ids(sources, ncol(response_matrix))
+}
+
+
+# Return the cell IDs if all named inputs agree on their order.
+# If no input has cell names, generate one ID per column.
+resolve_cell_ids <- function(sources, n_cells) {
     supplied <- Filter(function(ids) !is.null(ids), sources)
 
     # The file format uses the cell_ prefix to distinguish generated IDs
     # from row positions. Keep supplied IDs even when they look numeric.
     if (length(supplied) == 0L) {
-        return(paste0("cell_", seq_len(ncol(response_matrix)), recycle0 = TRUE))
+        return(paste0("cell_", seq_len(n_cells), recycle0 = TRUE))
     }
 
     # Use the first available set of IDs as the reference.
