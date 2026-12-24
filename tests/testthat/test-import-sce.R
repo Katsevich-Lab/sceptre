@@ -251,6 +251,14 @@ test_that("annotated and matrix imports give the same model and assignments", {
     expect_identical(get_response_matrix(actual), get_response_matrix(expected))
     expect_identical(get_grna_matrix(actual), get_grna_matrix(expected))
     expect_identical(get_cell_covariates(actual), get_cell_covariates(expected))
+    expect_identical(
+        names(SummarizedExperiment::colData(expected@data)),
+        "batch"
+    )
+    expect_identical(
+        SingleCellExperiment::int_colData(actual@data)[["sceptre"]],
+        SingleCellExperiment::int_colData(expected@data)[["sceptre"]]
+    )
     analyze <- function(object) {
         fit <- set_analysis_parameters(object)
         fit <- assign_grnas(fit, method = "maximum")
@@ -260,4 +268,59 @@ test_that("annotated and matrix imports give the same model and assignments", {
         )
     }
     expect_equal(analyze(actual), analyze(expected))
+})
+
+test_that("selected annotations follow cell order and are stored only once", {
+    sce <- annotated_screen()
+    fit <- import_data_from_sce(sce, "low", c("donor", "batch"))
+    metrics <- SingleCellExperiment::int_colData(fit@data)[["sceptre"]]
+    expect_identical(
+        names(metrics),
+        c(
+            "response_n_nonzero",
+            "response_n_umis",
+            "response_p_mito",
+            "grna_n_nonzero",
+            "grna_n_umis"
+        )
+    )
+    expected <- get_cell_covariates(fit)
+    expect_identical(names(expected), c(names(metrics), "donor", "batch"))
+
+    # The getter must read the selected columns from the screen, even
+    # after cells have been reordered and an annotation has changed.
+    keep <- c(4L, 1L, 3L)
+    fit@data <- fit@data[, keep]
+    fit@data$batch <- c("x", "y", "z")
+    expected <- expected[keep, ]
+    expected$batch <- fit@data$batch
+    expect_identical(get_cell_covariates(fit), expected)
+})
+
+test_that("updateObject separates covariates on earlier SCE-backed screens", {
+    fit <- import_data_from_sce(annotated_screen(), "low", "batch")
+    expected <- get_cell_covariates(fit)
+    combined <- S4Vectors::DataFrame(expected)
+
+    # Earlier annotated imports stored a copy of batch with the metrics.
+    old <- fit
+    SingleCellExperiment::int_colData(old@data)$sceptre <- combined
+    expect_error(get_cell_covariates(old), "updateObject")
+    updated <- sceptre::updateObject(old)
+    expect_identical(get_cell_covariates(updated), expected)
+    expect_identical(
+        SummarizedExperiment::colData(updated@data),
+        SummarizedExperiment::colData(fit@data)
+    )
+
+    # Earlier matrix imports stored everything in colData.
+    SingleCellExperiment::int_colData(old@data)$sceptre <- NULL
+    SummarizedExperiment::colData(old@data) <- combined
+    updated <- sceptre::updateObject(old)
+    expect_identical(
+        names(SummarizedExperiment::colData(updated@data)),
+        "batch"
+    )
+    expect_identical(get_cell_covariates(updated), expected)
+    expect_identical(sceptre::updateObject(updated), updated)
 })

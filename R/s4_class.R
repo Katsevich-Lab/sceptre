@@ -148,11 +148,15 @@ new_screen <- function(
         stop("Supply one covariate row per cell.", call. = FALSE)
     }
     cell_ids <- screen_cell_ids(response_matrix, grna_matrix, covariates)
+    columns <- S4Vectors::DataFrame(covariates, check.names = FALSE)
+    rownames(columns) <- cell_ids
+    parts <- split_cell_covariates(columns)
     screen <- SingleCellExperiment::SingleCellExperiment(
         assays = list(counts = response_matrix),
-        colData = S4Vectors::DataFrame(covariates, check.names = FALSE)
+        colData = parts$annotations
     )
-    colnames(screen) <- cell_ids
+    SingleCellExperiment::int_colData(screen)$sceptre <- parts$metrics
+
     guides <- SummarizedExperiment::SummarizedExperiment(
         assays = list(counts = grna_matrix),
         rowData = vector_data$annotations
@@ -170,6 +174,17 @@ new_screen <- function(
         SingleCellExperiment::altExp(screen, "vector", withDimnames = FALSE) <- vector_experiment
     }
     screen
+}
+
+
+# Keep cell annotations in colData and sceptre's QC metrics in int_colData.
+# The getter needs the original column order because the automatic formula
+# uses that order, whereas the covariate_names slot is sorted for display.
+split_cell_covariates <- function(columns) {
+    computed <- names(columns) %in% computed_covariate_names
+    metrics <- columns[, computed, drop = FALSE]
+    S4Vectors::metadata(metrics)$covariate_names <- names(columns)
+    list(metrics = metrics, annotations = columns[, !computed, drop = FALSE])
 }
 
 
@@ -225,6 +240,21 @@ resolve_cell_ids <- function(sources, n_cells) {
 upgrade_sceptre_object <- function(object) {
     saved <- attributes(object)
     if (methods::is(saved$data, "SingleCellExperiment")) {
+        screen <- saved$data
+        metrics <- SingleCellExperiment::int_colData(screen)[["sceptre"]]
+        if (is.null(metrics)) {
+            # Matrix imports previously stored all covariates in colData.
+            parts <- split_cell_covariates(SummarizedExperiment::colData(screen))
+            SummarizedExperiment::colData(screen) <- parts$annotations
+        } else if (is.null(S4Vectors::metadata(metrics)$covariate_names)) {
+            # Annotated screens already have the original colData. Only
+            # remove the extra columns duplicated alongside the metrics.
+            parts <- split_cell_covariates(metrics)
+        } else {
+            return(object)
+        }
+        SingleCellExperiment::int_colData(screen)$sceptre <- parts$metrics
+        object@data <- screen
         return(object)
     }
 

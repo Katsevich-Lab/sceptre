@@ -13,8 +13,10 @@
 #' `get_grna_matrix()` returns the gRNA matrix contained within a
 #' `sceptre_object`.
 #'
-#' `get_cell_covariates()` returns the cell covariate data frame contained
-#' within a `sceptre_object`.
+#' `get_cell_covariates()` returns a data frame with the computed cell
+#' covariates and the extra covariates selected at import. Other columns
+#' in an annotated [SingleCellExperiment::SingleCellExperiment] stay on
+#' the screen and do not enter the model.
 #'
 #' If you supplied `vector_id` at import, `get_grna_matrix()` returns one row
 #' per vector, summed over its guides. In `get_cell_covariates()`, `grna_n_umis`
@@ -61,13 +63,19 @@ get_grna_matrix <- function(sceptre_object) {
 #' @export
 get_cell_covariates <- function(sceptre_object) {
     screen <- get_screen(sceptre_object)
-    # Annotated screens retain all user metadata in colData. Only the
-    # computed and selected columns belong in the analysis.
-    covariates <- SingleCellExperiment::int_colData(screen)[["sceptre"]]
-    if (is.null(covariates)) {
-        covariates <- SummarizedExperiment::colData(screen)
+    metrics <- SingleCellExperiment::int_colData(screen)[["sceptre"]]
+    columns <- if (!is.null(metrics)) S4Vectors::metadata(metrics)$covariate_names
+    if (is.null(columns)) {
+        stop("Call sceptre::updateObject() to upgrade this screen's cell covariates.")
     }
-    as.data.frame(covariates, optional = TRUE)
+
+    # Select only the requested annotations. A user column with the same
+    # name as a QC metric must never replace the value sceptre computed.
+    extra <- setdiff(columns, names(metrics))
+    cells <- SummarizedExperiment::colData(screen)
+    covariates <- cbind(metrics, cells[, extra, drop = FALSE])
+    rownames(covariates) <- colnames(screen)
+    as.data.frame(covariates[, columns, drop = FALSE], optional = TRUE)
 }
 
 
