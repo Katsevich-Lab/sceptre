@@ -379,7 +379,7 @@ test_that("Cell Ranger imports agree on vector counts and maximum assignment inp
     import <- function(mapping, backed) {
         suppressMessages(import_data_from_cellranger(
             inputs$directories, "high", mapping, use_ondisc = backed,
-            directory_to_write = directory
+            directory_to_write = directory, metadata = list(genome_build = "GRCh38")
         ))
     }
 
@@ -391,6 +391,9 @@ test_that("Cell Ranger imports agree on vector counts and maximum assignment inp
         expect_length(list.files(directory), 0L)
 
         object <- import(targets, backed)
+        expect_identical(S4Vectors::metadata(object@data)$genome_build, "GRCh38")
+        symbols <- SummarizedExperiment::rowData(object@data)$gene_name
+        expect_length(symbols, nrow(object@data))
         raw <- SingleCellExperiment::altExp(object@data, "grna")
         expect_setequal(rownames(raw), targets$grna_id)
         counts <- as.matrix(get_grna_matrix(object))
@@ -403,10 +406,41 @@ test_that("Cell Ranger imports agree on vector counts and maximum assignment inp
         if (!backed) {
             guides <- as.matrix(SummarizedExperiment::assay(raw, "counts"))
             expected <- rowsum(guides[targets$grna_id, ], targets$vector_id, reorder = FALSE)
+            expected_symbols <- symbols
             memory_maxima <- object@import_grna_assignment_info
         } else {
+            expect_identical(symbols, expected_symbols)
             expect_equal(object@import_grna_assignment_info, memory_maxima)
         }
         expect_equal(unname(counts), unname(expected))
     }
+})
+
+test_that("matrix import keeps the original annotations in count matrix order", {
+    response <- rbind(r1 = 1:3, r2 = 3:1)
+    guides <- rbind(g1 = 2:4, g2 = 4:2, g3 = 1:3)
+    targets <- data.frame(
+        grna_id = c("g3", "g1"),
+        grna_target = c("non-targeting", "A"),
+        spacer = c("AC", "TG")
+    )
+    import <- function(metadata) {
+        import_data(
+            response, guides, targets, "low",
+            response_names = c("MT-A", "B"), metadata = metadata
+        )
+    }
+    expect_error(import("GRCh38"), "named list")
+    expect_error(import(list("GRCh38")), "nonblank")
+    expect_error(import(list(a = 1, a = 2)), "unique")
+
+    sceptre_object <- import(list(genome_build = "GRCh38"))
+    sce <- sceptre_object@data
+    expect_identical(S4Vectors::metadata(sce), list(genome_build = "GRCh38"))
+    expect_identical(SummarizedExperiment::rowData(sce)$gene_name, c("MT-A", "B"))
+    annotations <- SummarizedExperiment::rowData(SingleCellExperiment::altExp(sce, "grna"))
+    expect_identical(rownames(annotations), rownames(guides))
+    expect_identical(annotations$spacer, c("TG", NA, "AC"))
+    expect_identical(annotations$grna_target, c("A", NA, "non-targeting"))
+    expect_false("genome_build" %in% names(get_cell_covariates(sceptre_object)))
 })

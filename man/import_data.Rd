@@ -12,7 +12,8 @@ import_data(
   extra_covariates = data.frame(),
   response_names = NA_character_,
   use_ondisc = FALSE,
-  directory_to_write = NULL
+  directory_to_write = NULL,
+  metadata = list()
 )
 }
 \arguments{
@@ -66,6 +67,11 @@ a standard \code{sceptre_object} (\code{FALSE}).}
 \item{directory_to_write}{(optional) a file path to a directory in which to
 write the backing \code{.odm} files for the response and gRNA expression matrices.
 Must be supplied if \code{use_ondisc} is set to \code{TRUE}.}
+
+\item{metadata}{A named list describing the experiment, for example
+\code{list(organism = "Homo sapiens", genome_build = "GRCh38")}.
+sceptre stores it in the screen's metadata. Supply cell-level variables
+such as batch in \code{extra_covariates}.}
 }
 \value{
 an initialized \code{sceptre_object}

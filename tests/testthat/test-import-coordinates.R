@@ -111,8 +111,11 @@ test_that("Parse import sorts entries and reads cells from rows", {
         gene_ids,
         guide_ids,
         "low",
-        cellranger_metadata
+        cellranger_metadata,
+        metadata = list(organism = "Homo sapiens")
     ))
+    expect_identical(S4Vectors::metadata(object@data)$organism, "Homo sapiens")
+    expect_identical(SummarizedExperiment::rowData(object@data)$gene_name, c("Z", "A"))
     response <- get_response_matrix(object)
     expect_identical(response@p, c(0L, 2L, 4L))
     expect_identical(response@j, c(0L, 1L, 0L, 1L))

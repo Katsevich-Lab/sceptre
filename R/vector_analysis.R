@@ -61,24 +61,24 @@ vector_targets <- function(guides) {
 }
 
 
-# With vector_id, return the guide annotations and a matrix of UMI sums
-# with one row per vector and one column per cell. Otherwise return NULL.
-prepare_vectors <- function(grna_matrix, grna_target_data_frame, targets) {
-    if (!"vector_id" %in% names(grna_target_data_frame)) {
-        return(NULL)
-    }
+# Return the original annotations for each guide, plus a count matrix
+# for the analysis if several guides can share a vector.
+prepare_guides <- function(grna_matrix, grna_target_data_frame, targets) {
     # Put annotations in the same order as the guide counts. A guide
-    # missing from the table keeps its counts and gets an NA vector ID.
+    # missing from the table keeps its counts and gets missing annotations.
     guide_rows <- match(rownames(grna_matrix), grna_target_data_frame$grna_id)
     annotations <- S4Vectors::DataFrame(
         grna_target_data_frame, check.names = FALSE
     )[guide_rows, , drop = FALSE]
     rownames(annotations) <- rownames(grna_matrix)
 
-    counts <- sum_guides_by_vector(
-        grna_matrix, annotations$vector_id, as.character(targets$grna_id)
-    )
-    list(annotations = annotations, counts = counts)
+    vector_counts <- NULL
+    if ("vector_id" %in% names(annotations)) {
+        vector_counts <- sum_guides_by_vector(
+            grna_matrix, annotations$vector_id, as.character(targets$grna_id)
+        )
+    }
+    list(annotations = annotations, vector_counts = vector_counts)
 }
 
 
