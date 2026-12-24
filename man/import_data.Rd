@@ -41,7 +41,7 @@ guides. Guides on one vector must share a target and, if supplied, a
 chromosome. For cis pairs, sceptre uses their smallest start and largest end.
 Import retains the original guides and sums mapped counts by vector
 before computing cell covariates. Guides absent from the table contribute
-to no vector. With ondisc, the sparse vector matrix stays in memory.}
+to no vector.}
 
 \item{moi}{a string indicating the MOI of the dataset, either "low" or
 "high".}
