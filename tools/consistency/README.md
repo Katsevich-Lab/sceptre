@@ -59,10 +59,10 @@ restructuring that moves or redefines slots may set
 `SCEPTRE_FROZEN_WAIVE_INTERNAL=true`; the internal checks are then skipped,
 and the pull request must say so.
 
-The SCE migration checks the unchanged names and signatures against the
-released API snapshot and asserts the new `updateObject()` export and the new class
-layout in the R API test. The saved-object case opens its original RDS and
-calls `updateObject()` before checking the original results.
+The R API test compares the original exports and signatures with the released
+snapshot. It checks the new `updateObject()` and `import_data_from_sce()`
+exports and the new class layout separately. The saved-object case opens its
+original RDS and calls `updateObject()` before checking the original results.
 
 The Parse fixture has no barcodes. For the public `import_parse` comparison
 only, `expected_parse_import()` prefixes the recorded covariate row numbers

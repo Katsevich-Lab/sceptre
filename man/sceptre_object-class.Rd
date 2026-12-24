@@ -6,8 +6,8 @@
 \title{A sceptre analysis}
 \description{
 A \code{sceptre_object} holds a screen and the analysis performed on it.
-Create one with \code{\link[=import_data]{import_data()}}, \code{\link[=import_data_from_cellranger]{import_data_from_cellranger()}} or
-\code{\link[=import_data_from_parse]{import_data_from_parse()}}. As you run each step, save the returned
+Create one with \code{\link[=import_data]{import_data()}}, \code{\link[=import_data_from_cellranger]{import_data_from_cellranger()}},
+\code{\link[=import_data_from_parse]{import_data_from_parse()}} or \code{\link[=import_data_from_sce]{import_data_from_sce()}}. Save the returned
 object to keep its settings, gRNA assignments, quality control (QC)
 decisions and results.
 }

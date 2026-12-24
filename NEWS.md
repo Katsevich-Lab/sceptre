@@ -1,5 +1,6 @@
 # sceptre development version
 
+-   Use `import_data_from_sce()` to analyze an annotated in-memory `SingleCellExperiment`. Select extra covariates by name from `colData` while retaining the full screen.
 -   With `vector_id`, in-memory and disk-backed imports now preserve the original guides and use one row per vector for counts and targets. `get_grna_matrix()` returns the sums used for cell covariates and assignment. Import rejects repeated guide IDs and ambiguous vector IDs.
 -   `sceptre_object` stores the input matrices and cell covariates in a `SingleCellExperiment`. The existing getters remain available.
 -   `get_response_matrix()` and `get_grna_matrix()` return the same column names for in-memory counts. When no input supplies cell IDs, sceptre assigns `"cell_1"`, `"cell_2"`, ... in column order.

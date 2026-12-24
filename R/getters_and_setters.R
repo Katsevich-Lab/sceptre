@@ -60,8 +60,14 @@ get_grna_matrix <- function(sceptre_object) {
 #' @rdname get_response_matrix
 #' @export
 get_cell_covariates <- function(sceptre_object) {
-    SummarizedExperiment::colData(get_screen(sceptre_object)) |>
-        as.data.frame(optional = TRUE)
+    screen <- get_screen(sceptre_object)
+    # Annotated screens retain all user metadata in colData. Only the
+    # computed and selected columns belong in the analysis.
+    covariates <- SingleCellExperiment::int_colData(screen)[["sceptre"]]
+    if (is.null(covariates)) {
+        covariates <- SummarizedExperiment::colData(screen)
+    }
+    as.data.frame(covariates, optional = TRUE)
 }
 
 
