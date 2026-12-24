@@ -149,7 +149,7 @@ import_data_memory <- function(
         covariate_data_frame = processed_inputs$covariate_data_frame,
         moi = moi,
         grna_target_data_frame = processed_inputs$targets,
-        vectors = processed_inputs$vectors
+        vector_data = processed_inputs$vector_data
     )
 }
 
@@ -210,7 +210,7 @@ import_data_use_ondisc <- function(
         covariate_data_frame = covariate_data_frame,
         moi = moi,
         grna_target_data_frame = processed_inputs$targets,
-        vectors = processed_inputs$vectors
+        vector_data = processed_inputs$vector_data
     )
 
     # add integer id
@@ -630,12 +630,12 @@ import_data_from_cellranger_use_ondisc <- function(
         invisible()
 
     # 3. With vector_id, sum the guide counts for each vector in each cell.
-    vectors <- prepare_vectors(out$grna, grna_target_data_frame, targets)
+    vector_data <- prepare_vectors(out$grna, grna_target_data_frame, targets)
     covariate_df <- out$cellwise_covariates
-    if (!is.null(vectors)) {
+    if (!is.null(vector_data)) {
         # ondisc counted individual guides. Recompute the cell covariates
         # and the inputs to maximum assignment using the vector sums.
-        summaries <- compute_grna_covariates(vectors$counts)
+        summaries <- compute_grna_covariates(vector_data$counts)
         covariate_df[, names(summaries)] <- summaries
     }
     colnames(covariate_df) <- gsub(
@@ -655,7 +655,7 @@ import_data_from_cellranger_use_ondisc <- function(
         covariate_data_frame = covariate_df,
         moi = moi,
         grna_target_data_frame = targets,
-        vectors = vectors
+        vector_data = vector_data
     )
 
     # 5. add integer id
@@ -803,7 +803,7 @@ init_sceptre_object <- function(
     covariate_data_frame,
     moi,
     grna_target_data_frame,
-    vectors
+    vector_data
 ) {
     # create sceptre_object
     sceptre_object <- methods::new("sceptre_object")
@@ -816,10 +816,11 @@ init_sceptre_object <- function(
     )
     covariate_data_frame$grna_feature_w_max_expression <- covariate_data_frame$grna_frac_umis_max_feature <- NULL
 
-    # The screen keeps the original guides. The target table below has
-    # one row per vector when the analysis uses vector sums.
+    # Without vector_id, vector_data is NULL. Otherwise the list contains
+    #   $annotations - original guide annotations in grna_matrix row order
+    #   $counts - summed UMIs for each vector (rows) and cell (columns)
     sceptre_object@data <- new_screen(
-        response_matrix, grna_matrix, covariate_data_frame, vectors
+        response_matrix, grna_matrix, covariate_data_frame, vector_data
     )
     sceptre_object@low_moi <- (moi == "low")
     sceptre_object@covariate_names <- sort(colnames(covariate_data_frame))
@@ -921,18 +922,24 @@ process_covariates_and_matrices <- function(
     # row per vector instead of one row per guide.
     targets <- analysis_targets(grna_target_data_frame)
 
-    # First combine repeated entries for the same guide and cell. Then
-    # sum the counts of different guides that share a vector.
+    # Store counts by row so we can read one guide at a time. When
+    # converting sparse triplets, Matrix combines repeated entries
+    # for the same guide and cell.
     grna_matrix <- set_matrix_accessibility(
         grna_matrix,
         make_row_accessible = TRUE
     )
-    vectors <- prepare_vectors(grna_matrix, grna_target_data_frame, targets)
+
+    # If vector_id is supplied, align the annotations with the guide rows
+    # and sum the guide counts for each vector in each cell.
+    vector_data <- prepare_vectors(
+        grna_matrix, grna_target_data_frame, targets
+    )
 
     # Count two detected guides on the same vector as one detected vector.
     covariate_data_frame <- auto_compute_cell_covariates(
         response_matrix = response_matrix,
-        grna_matrix = if (is.null(vectors)) grna_matrix else vectors$counts,
+        grna_matrix = if (is.null(vector_data)) grna_matrix else vector_data$counts,
         extra_covariates = extra_covariates,
         response_names = if (identical(response_names, NA_character_)) {
             rownames(response_matrix)
@@ -949,6 +956,6 @@ process_covariates_and_matrices <- function(
         response_matrix = response_matrix,
         grna_matrix = grna_matrix,
         targets = targets,
-        vectors = vectors
+        vector_data = vector_data
     ))
 }
