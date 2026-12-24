@@ -10,7 +10,7 @@ test_that("a legacy 0.99.1 RDS upgrades without changing its payload", {
     expect_identical(get_grna_matrix(updated), attr(old, "grna_matrix")[[1L]])
     expect_identical(get_cell_covariates(updated), attr(old, "covariate_data_frame"))
     expect_identical(names(SummarizedExperiment::colData(updated@data)), "batch")
-    metrics <- SingleCellExperiment::int_colData(updated@data)[["sceptre"]]
+    metrics <- SingleCellExperiment::int_colData(updated@data)$sceptre
     expect_false("batch" %in% names(metrics))
     expect_identical(updated@grna_target_data_frame, old@grna_target_data_frame)
     expect_identical(updated@functs_called, old@functs_called)

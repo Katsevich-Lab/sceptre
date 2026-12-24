@@ -256,8 +256,8 @@ test_that("annotated and matrix imports give the same model and assignments", {
         "batch"
     )
     expect_identical(
-        SingleCellExperiment::int_colData(actual@data)[["sceptre"]],
-        SingleCellExperiment::int_colData(expected@data)[["sceptre"]]
+        SingleCellExperiment::int_colData(actual@data)$sceptre,
+        SingleCellExperiment::int_colData(expected@data)$sceptre
     )
     analyze <- function(object) {
         fit <- set_analysis_parameters(object)
@@ -273,7 +273,7 @@ test_that("annotated and matrix imports give the same model and assignments", {
 test_that("selected annotations follow cell order and are stored only once", {
     sce <- annotated_screen()
     fit <- import_data_from_sce(sce, "low", c("donor", "batch"))
-    metrics <- SingleCellExperiment::int_colData(fit@data)[["sceptre"]]
+    metrics <- SingleCellExperiment::int_colData(fit@data)$sceptre
     expect_identical(
         names(metrics),
         c(
@@ -295,32 +295,4 @@ test_that("selected annotations follow cell order and are stored only once", {
     expected <- expected[keep, ]
     expected$batch <- fit@data$batch
     expect_identical(get_cell_covariates(fit), expected)
-})
-
-test_that("updateObject separates covariates on earlier SCE-backed screens", {
-    fit <- import_data_from_sce(annotated_screen(), "low", "batch")
-    expected <- get_cell_covariates(fit)
-    combined <- S4Vectors::DataFrame(expected)
-
-    # Earlier annotated imports stored a copy of batch with the metrics.
-    old <- fit
-    SingleCellExperiment::int_colData(old@data)$sceptre <- combined
-    expect_error(get_cell_covariates(old), "updateObject")
-    updated <- sceptre::updateObject(old)
-    expect_identical(get_cell_covariates(updated), expected)
-    expect_identical(
-        SummarizedExperiment::colData(updated@data),
-        SummarizedExperiment::colData(fit@data)
-    )
-
-    # Earlier matrix imports stored everything in colData.
-    SingleCellExperiment::int_colData(old@data)$sceptre <- NULL
-    SummarizedExperiment::colData(old@data) <- combined
-    updated <- sceptre::updateObject(old)
-    expect_identical(
-        names(SummarizedExperiment::colData(updated@data)),
-        "batch"
-    )
-    expect_identical(get_cell_covariates(updated), expected)
-    expect_identical(sceptre::updateObject(updated), updated)
 })

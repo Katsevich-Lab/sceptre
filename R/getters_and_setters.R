@@ -63,11 +63,8 @@ get_grna_matrix <- function(sceptre_object) {
 #' @export
 get_cell_covariates <- function(sceptre_object) {
     screen <- get_screen(sceptre_object)
-    metrics <- SingleCellExperiment::int_colData(screen)[["sceptre"]]
-    columns <- if (!is.null(metrics)) S4Vectors::metadata(metrics)$covariate_names
-    if (is.null(columns)) {
-        stop("Call sceptre::updateObject() to upgrade this screen's cell covariates.")
-    }
+    metrics <- SingleCellExperiment::int_colData(screen)$sceptre
+    columns <- S4Vectors::metadata(metrics)$covariate_names
 
     # Select only the requested annotations. A user column with the same
     # name as a QC metric must never replace the value sceptre computed.

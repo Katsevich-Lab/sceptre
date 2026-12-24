@@ -106,7 +106,7 @@ import_data_from_sce <- function(sce, moi, extra_covariates = character()) {
 
     # Transfer the computed metrics and column selection. The selected
     # values already live in the original screen's colData.
-    metrics <- SingleCellExperiment::int_colData(fit@data)[["sceptre"]]
+    metrics <- SingleCellExperiment::int_colData(fit@data)$sceptre
     SingleCellExperiment::int_colData(sce)$sceptre <- metrics
     fit@data <- sce
     fit
