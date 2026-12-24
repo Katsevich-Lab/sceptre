@@ -18,7 +18,8 @@ test_that("different guide annotations give one target span and count per vector
     expect_identical(vectors$start, c(90, 10))
     expect_identical(vectors$end, c(110, 70))
     raw <- SingleCellExperiment::altExp(object@data, "grna")
-    expect_equal(as.matrix(SummarizedExperiment::assay(raw, "counts")), as.matrix(guides))
+    original <- SummarizedExperiment::assay(raw, "counts")
+    expect_equal(as.matrix(original), as.matrix(guides))
     annotation <- SummarizedExperiment::rowData(raw)
     expect_identical(annotation$spacer, c("b", "c", "a"))
     expect_identical(annotation$vector_id, c("vA", "vA", "vZ"))
@@ -74,15 +75,18 @@ test_that("import rejects ambiguous mappings before writing files", {
     targets$vector_id <- "v"
     expect_error(import(rbind(targets, targets[1, ])), "Repeated IDs: g1")
     expect_error(import(transform(targets, vector_id = NA_character_)), "vector_id")
-    expect_error(import(transform(targets, grna_target = c("A", "B"))), "nested")
+    expect_error(import(transform(targets, vector_id = "")), "nonempty")
+    expect_error(import(transform(targets, vector_id = "nt&A")), "ampersand")
+    expect_error(import(transform(targets, vector_id = "non-targeting")), "non-targeting")
+    expect_error(import(transform(targets, vector_id = c("g2", "v"))), "another vector")
+    expect_error(import(transform(targets, grna_target = c("A", "B"))), "same target")
     expect_error(import(transform(targets, chr = c("chr1", "chr2"))), "same chromosome")
     expect_length(list.files(directory), 0L)
 })
 
-test_that("unmapped counts stay on the screen and out of vector analysis", {
-    # In cell 1 the largest individual count is unmapped. In cell 2 the
-    # two guides together outrank the non-targeting vector. Cell 4 has
-    # only unmapped counts and should fail cellwise QC.
+# Two guides share vA. The control vector takes its guide's ID.
+# The last row is absent from the mapping and dominates cells 1 and 4.
+partial_vector_screen <- function() {
     guides <- rbind(
         g1 = c(3, 3, 0, 0, 1, 0),
         g2 = c(2, 2, 0, 0, 1, 0),
@@ -93,21 +97,21 @@ test_that("unmapped counts stay on the screen and out of vector analysis", {
     targets <- data.frame(
         grna_id = c("nt", "g2", "g1"),
         grna_target = c("non-targeting", "A", "A"),
-        vector_id = c("control", "vA", "vA")
+        vector_id = c("nt", "vA", "vA")
     )
     screen <- import_data(response, guides, targets, "low")
+    list(screen = screen, guides = guides)
+}
+
+test_that("unmapped guides stay on the screen and out of model covariates", {
+    input <- partial_vector_screen()
+    screen <- input$screen
     counts <- get_grna_matrix(screen)
-    expect_identical(rownames(counts), c("control", "vA"))
+    expect_identical(rownames(counts), c("nt", "vA"))
     expect_identical(colnames(counts), colnames(get_response_matrix(screen)))
     covariates <- get_cell_covariates(screen)
     expect_equal(covariates$grna_n_umis, c(5, 9, 6, 0, 2, 7))
     expect_equal(covariates$grna_n_nonzero, c(1, 2, 1, 0, 1, 1))
-
-    # Count plots also accept vector IDs before analysis begins.
-    plot <- plot_grna_count_distributions(
-        screen, grnas_to_plot = "vA", return_indiv_plots = TRUE
-    )[[1]]
-    expect_equal(plot$data$bin_counts[plot$data$grna_expressions_bin == "5"], 2)
 
     fit <- set_analysis_parameters(
         screen, formula_object = ~ grna_n_umis + grna_n_nonzero,
@@ -118,28 +122,51 @@ test_that("unmapped counts stay on the screen and out of vector analysis", {
     }
     expect_output(show(fit), "targeting vectors")
     raw <- SingleCellExperiment::altExp(fit@data, "grna")
-    expect_equal(unname(as.matrix(SummarizedExperiment::assay(raw, "counts"))), unname(guides))
+    original <- SummarizedExperiment::assay(raw, "counts")
+    expect_equal(unname(as.matrix(original)), unname(input$guides))
+})
 
+test_that("maximum assignment and QC use only mapped vector totals", {
+    screen <- partial_vector_screen()$screen
+    fit <- set_analysis_parameters(screen, formula_object = ~1)
+
+    # In cell 2, vA has five UMIs and the control has four.
+    # Cell 4 has only unmapped counts and cell 5 has too few mapped UMIs.
     assigned <- assign_grnas(fit, method = "maximum", umi_fraction_threshold = 0.5)
-    expect_identical(rownames(get_grna_assignments(assigned)), c("control", "vA"))
-    expect_setequal(assigned@cells_w_zero_or_twoplus_grnas, c(4L, 5L))
+    calls <- get_grna_assignments(assigned)
+    expect_identical(rownames(calls), c("nt", "vA"))
+    expect_true(calls["vA", 2L])
     expect_equal(assigned@import_grna_assignment_info$max_grna_frac_umis[2], 5 / 9)
+    expect_setequal(assigned@cells_w_zero_or_twoplus_grnas, c(4L, 5L))
 
     qc <- suppressMessages(run_qc(
         assigned, n_nonzero_trt_thresh = 1L, n_nonzero_cntrl_thresh = 1L
     ))
     expect_identical(qc@cells_in_use, c(1L, 2L, 3L, 6L))
+})
 
-    # A second analysis must start from the same guides, with one row per
-    # vector in the assignment matrix even when both guides have counts.
+test_that("reassignment and plots use the same vector counts as import", {
+    input <- partial_vector_screen()
+    screen <- input$screen
+
+    # Two cells have five UMIs for vA before assignment.
+    plot <- plot_grna_count_distributions(
+        screen, grnas_to_plot = "vA", return_indiv_plots = TRUE
+    )[[1]]
+    expect_equal(plot$data$bin_counts[plot$data$grna_expressions_bin == "5"], 2)
+
+    fit <- set_analysis_parameters(screen, formula_object = ~1)
+    assigned <- assign_grnas(fit, method = "maximum")
     reset <- set_analysis_parameters(assigned, formula_object = ~1)
     fit <- assign_grnas(reset, method = "thresholding", threshold = 5)
     expect_equal(which(as.matrix(get_grna_assignments(fit))["vA", ]), 1:2)
-    expect_equal(get_grna_matrix(fit), counts)
-    expect_equal(get_cell_covariates(fit), covariates)
+    expect_equal(get_grna_matrix(fit), get_grna_matrix(screen))
+    expect_equal(get_cell_covariates(fit), get_cell_covariates(screen))
+
     panels <- plot_assign_grnas(fit, grnas_to_plot = "vA", return_indiv_plots = TRUE)
     expect_identical(panels[[1]]$labels$y, "vector count")
-    expect_equal(sort(panels[[1]]$data$g), sort(guides["g1", ] + guides["g2", ]))
+    expected <- input$guides["g1", ] + input$guides["g2", ]
+    expect_equal(sort(panels[[1]]$data$g), sort(expected))
 })
 
 test_that("matrix imports use the same vectors in memory and on disk", {

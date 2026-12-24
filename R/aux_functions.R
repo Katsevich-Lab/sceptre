@@ -139,7 +139,8 @@ auto_compute_cell_covariates <- function(
 }
 
 
-# Compute cell totals and maximum assignment from the same count matrix.
+# Both import paths use these cell summaries. Maximum assignment also
+# needs the row with the most UMIs in each cell and its share of the total.
 compute_grna_covariates <- function(grna_matrix) {
     grna_covariate_df <- compute_cell_covariates(
         matrix_in = grna_matrix,

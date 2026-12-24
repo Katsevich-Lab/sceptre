@@ -387,6 +387,7 @@ test_that("Cell Ranger imports agree on vector counts and maximum assignment inp
     for (backed in c(FALSE, TRUE)) {
         if (backed && !requireNamespace("ondisc", quietly = TRUE)) next
         expect_error(import(repeated, backed), "Repeated IDs", fixed = TRUE)
+        expect_error(import(transform(targets, vector_id = "nt&A"), backed), "ampersand")
         expect_length(list.files(directory), 0L)
 
         object <- import(targets, backed)

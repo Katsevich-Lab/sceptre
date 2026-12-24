@@ -30,7 +30,9 @@
 #' each gRNA. Additionally, `grna_target_data_frame` can contain the column
 #' `vector_id` specifying the vector to which a given gRNA belongs.
 #' List each `grna_id` at most once. With `vector_id`, supply a nonempty ID
-#' for every listed guide. Guides on one vector must share a target and
+#' for every listed guide. Neither guide nor vector IDs may contain `&` or
+#' equal `"non-targeting"`. A vector may share an ID with one of its own
+#' guides. Guides on one vector must share a target and, if supplied, a
 #' chromosome. For cis pairs, sceptre uses their smallest start and largest end.
 #' Import retains the original guides and sums mapped counts by vector
 #' before computing cell covariates. Guides absent from the table contribute
@@ -603,8 +605,8 @@ import_data_from_cellranger_use_ondisc <- function(
     targets <- analysis_targets(grna_target_data_frame)
     directory_to_write <- prepare_directory_to_write(directory_to_write)
 
-    # With the target table, ondisc writes one row per vector.
-    # Pass NULL to save each guide's counts so sceptre can keep both matrices.
+    # Omit the mapping so ondisc writes the original guide counts.
+    # We sum them by vector below.
     out <- ondisc::create_odm_from_cellranger(
         directories_to_load = directories,
         directory_to_write = directory_to_write,
@@ -622,8 +624,8 @@ import_data_from_cellranger_use_ondisc <- function(
     ) |>
         invisible()
 
-    # 3. If the table specifies vectors, sum the guide counts by vector.
-    # Use these sums for cell covariates and maximum assignment.
+    # 3. ondisc computed summaries from individual guides. For vector
+    # screens, replace those summaries with ones based on vector totals.
     vectors <- prepare_vectors(out$grna, grna_target_data_frame, targets)
     covariate_df <- out$cellwise_covariates
     if (!is.null(vectors)) {
@@ -908,17 +910,15 @@ process_covariates_and_matrices <- function(
     response_names
 ) {
     targets <- analysis_targets(grna_target_data_frame)
-    if ("vector_id" %in% names(grna_target_data_frame) &&
-        !methods::is(grna_matrix, "odm")) {
-        # Keep every entry even if the matrix looks symmetric. Combine
-        # repeated TRUEs at the same guide and cell before converting to 0s and 1s.
-        grna_matrix <- methods::as(grna_matrix, "generalMatrix") |>
-            methods::as("RsparseMatrix") |>
-            methods::as("dMatrix")
-    }
 
-    # Sum guides before computing covariates or writing matrices to disk.
+    # Combine repeated entries for each guide and cell before adding
+    # counts from different guides on the same vector.
+    grna_matrix <- set_matrix_accessibility(
+        grna_matrix,
+        make_row_accessible = TRUE
+    )
     vectors <- prepare_vectors(grna_matrix, grna_target_data_frame, targets)
+
     covariate_data_frame <- auto_compute_cell_covariates(
         response_matrix = response_matrix,
         grna_matrix = if (is.null(vectors)) grna_matrix else vectors$counts,
@@ -933,10 +933,6 @@ process_covariates_and_matrices <- function(
         response_matrix,
         make_row_accessible = TRUE
     )
-    grna_matrix <- set_matrix_accessibility(
-        grna_matrix,
-        make_row_accessible = TRUE
-    )
     return(list(
         covariate_data_frame = covariate_data_frame,
         response_matrix = response_matrix,
@@ -944,60 +940,4 @@ process_covariates_and_matrices <- function(
         targets = targets,
         vectors = vectors
     ))
-}
-
-
-# Check the target table before writing files. Return one row per guide
-# or, when vector_id is supplied, one row per vector.
-analysis_targets <- function(grna_target_data_frame) {
-    # Repeating a guide in the table can double its contribution to a vector.
-    guide_ids <- grna_target_data_frame$grna_id
-    repeated <- unique(guide_ids[duplicated(guide_ids)])
-    if (length(repeated) > 0L) {
-        stop(
-            "Each `grna_id` must appear only once in `grna_target_data_frame`. ",
-            "Repeated IDs: ", paste(repeated, collapse = ", ")
-        )
-    }
-    if (!"vector_id" %in% names(grna_target_data_frame)) {
-        return(grna_target_data_frame)
-    }
-
-    vector_ids <- grna_target_data_frame$vector_id
-    if (anyNA(vector_ids) || any(!nzchar(as.character(vector_ids)))) {
-        stop("Each mapped guide must have a nonempty `vector_id`.")
-    }
-    collapse_grna_target_data_frame(grna_target_data_frame)
-}
-
-
-# Ignore guide-specific fields such as spacer sequence. Otherwise two
-# different spacers on one vector could cause us to test the same pair twice.
-collapse_grna_target_data_frame <- function(grna_target_data_frame) {
-    guides <- as.data.frame(grna_target_data_frame)
-    targets <- dplyr::distinct(guides, vector_id, grna_target)
-    if (anyDuplicated(targets$vector_id)) {
-        stop("`vector_id` must be nested within `grna_target`.")
-    }
-
-    # construct_cis_pairs() uses the midpoint between the smallest start
-    # and largest end. Keep both coordinates even if they come from different guides.
-    if ("chr" %in% names(guides)) {
-        locations <- dplyr::distinct(guides, vector_id, chr)
-        if (anyDuplicated(locations$vector_id)) {
-            stop("All guides on a vector must have targets on the same chromosome.")
-        }
-        targets$chr <- locations$chr
-    }
-    if (all(c("start", "end") %in% names(guides))) {
-        index <- match(guides$vector_id, targets$vector_id)
-        targets$start <- as.vector(tapply(guides$start, index, min))
-        targets$end <- as.vector(tapply(guides$end, index, max))
-    }
-
-    # Keep the original column order and use the vector as the analysis ID.
-    fields <- intersect(names(guides), names(targets))
-    targets |>
-        dplyr::select(dplyr::all_of(fields)) |>
-        dplyr::rename(grna_id = vector_id)
 }

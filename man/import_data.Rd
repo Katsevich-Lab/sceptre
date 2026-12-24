@@ -35,7 +35,9 @@ giving the chromosome, start coordinate, and end coordiante, respectively, of
 each gRNA. Additionally, \code{grna_target_data_frame} can contain the column
 \code{vector_id} specifying the vector to which a given gRNA belongs.
 List each \code{grna_id} at most once. With \code{vector_id}, supply a nonempty ID
-for every listed guide. Guides on one vector must share a target and
+for every listed guide. Neither guide nor vector IDs may contain \code{&} or
+equal \code{"non-targeting"}. A vector may share an ID with one of its own
+guides. Guides on one vector must share a target and, if supplied, a
 chromosome. For cis pairs, sceptre uses their smallest start and largest end.
 Import retains the original guides and sums mapped counts by vector
 before computing cell covariates. Guides absent from the table contribute
