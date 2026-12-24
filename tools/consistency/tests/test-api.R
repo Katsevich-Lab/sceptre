@@ -6,7 +6,12 @@ test_that("the SCE API extends the frozen names and signatures", {
         current$exports,
         sort(c(frozen$exports, "import_data_from_sce", "updateObject"), method = "radix")
     )
-    expect_identical(current$formals[frozen$exports], frozen$formals)
+    # Each existing importer gains one trailing optional argument.
+    expected <- frozen$formals
+    for (name in screen_importers) {
+        expected[[name]]$metadata <- "list()"
+    }
+    expect_identical(current$formals[frozen$exports], expected)
     expect_identical(
         current$formals$import_data_from_sce,
         list(sce = "", moi = "")

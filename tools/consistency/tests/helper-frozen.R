@@ -67,10 +67,19 @@ expected_parse_import <- function(expected) {
     expected
 }
 
+# The recorder includes every argument left at its default. None of the
+# frozen imports supplies the new metadata argument.
+screen_importers <- c("import_data", "import_data_from_cellranger", "import_data_from_parse")
 compare_frozen_case <- reference_compare_case
 reference_compare_case <- function(actual, expected, tolerance, part) {
     if (identical(part, "public") && identical(expected$case, "import_parse")) {
         expected <- expected_parse_import(expected)
+    }
+    for (i in seq_along(expected$calls)) {
+        call <- expected$calls[[i]]
+        if (call[["function"]] %in% screen_importers) {
+            expected$calls[[i]]$defaults_used <- c(call$defaults_used, list("metadata"))
+        }
     }
     compare_frozen_case(actual, expected, tolerance, part)
 }

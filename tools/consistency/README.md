@@ -59,8 +59,10 @@ restructuring that moves or redefines slots may set
 `SCEPTRE_FROZEN_WAIVE_INTERNAL=true`; the internal checks are then skipped,
 and the pull request must say so.
 
-The SCE migration checks the unchanged names and signatures against the
-released API snapshot. The R API test also checks the new class layout and
+The matrix, Cell Ranger and Parse importers add a final `metadata = list()`
+argument to their released signatures. The comparison adds `metadata` to
+the expected list of defaults used by each recorded import. It still checks
+the original arguments and outputs. The R API test also checks the new class layout and
 both new exports, `updateObject()` and `import_data_from_sce()`.
 The saved-object case opens its original RDS and
 calls `updateObject()` before checking the original results.

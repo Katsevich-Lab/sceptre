@@ -11,7 +11,8 @@ import_data_from_parse(
   all_grnas_fp,
   moi,
   grna_target_data_frame,
-  extra_covariates = data.frame()
+  extra_covariates = data.frame(),
+  metadata = list()
 )
 }
 \arguments{
@@ -40,6 +41,11 @@ See \code{\link[=import_data]{import_data()}} for guide ID requirements and vect
 
 \item{extra_covariates}{(optional) a data frame containing extra covariates
 (e.g., batch, biological replicate) beyond those that \code{sceptre} can compute.}
+
+\item{metadata}{A named list describing the experiment, for example
+\code{list(organism = "Homo sapiens", genome_build = "GRCh38")}.
+sceptre stores it in the screen's metadata. Supply cell-level variables
+such as batch in \code{extra_covariates}.}
 }
 \value{
 an initialized \code{sceptre_object}

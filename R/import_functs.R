@@ -50,6 +50,10 @@
 #' @param response_names (optional) a vector of human-readable response names;
 #' names with the prefix "MT-" are taken as mitochondrial genes and are used to
 #' compute the covariate `response_p_mito`.
+#' @param metadata A named list describing the experiment, for example
+#'   `list(organism = "Homo sapiens", genome_build = "GRCh38")`.
+#'   sceptre stores it in the screen's metadata. Supply cell-level variables
+#'   such as batch in `extra_covariates`.
 #' @param use_ondisc (default `FALSE`) a logical value (i.e., `TRUE` or `FALSE`)
 #' indicating whether to create an `ondisc`-backed `sceptre_object` (`TRUE`) or
 #' a standard `sceptre_object` (`FALSE`).
@@ -88,10 +92,11 @@ import_data <- function(
     extra_covariates = data.frame(),
     response_names = NA_character_,
     use_ondisc = FALSE,
-    directory_to_write = NULL
+    directory_to_write = NULL,
+    metadata = list()
 ) {
-    if (use_ondisc) {
-        # use ondisc
+    check_screen_metadata(metadata)
+    sceptre_object <- if (use_ondisc) {
         import_data_use_ondisc(
             response_matrix,
             grna_matrix,
@@ -102,7 +107,6 @@ import_data <- function(
             directory_to_write
         )
     } else {
-        # do not use ondisc
         import_data_memory(
             response_matrix,
             grna_matrix,
@@ -112,6 +116,9 @@ import_data <- function(
             response_names
         )
     }
+    S4Vectors::metadata(sceptre_object@data) <- metadata
+    # In-memory import has always returned the object invisibly.
+    if (use_ondisc) sceptre_object else invisible(sceptre_object)
 }
 
 # memory
@@ -149,7 +156,8 @@ import_data_memory <- function(
         covariate_data_frame = processed_inputs$covariate_data_frame,
         moi = moi,
         grna_target_data_frame = processed_inputs$targets,
-        vector_data = processed_inputs$vector_data
+        response_names = response_names,
+        guide_data = processed_inputs$guide_data
     )
 }
 
@@ -210,7 +218,8 @@ import_data_use_ondisc <- function(
         covariate_data_frame = covariate_data_frame,
         moi = moi,
         grna_target_data_frame = processed_inputs$targets,
-        vector_data = processed_inputs$vector_data
+        response_names = response_names,
+        guide_data = processed_inputs$guide_data
     )
 
     # add integer id
@@ -267,6 +276,7 @@ import_data_use_ondisc <- function(
 #' (e.g., batch, biological replicate) beyond those that `sceptre` can compute.
 #' If row names are supplied and cell barcodes are retained, the row names must
 #' match the retained (and, for multiple directories, batch-prefixed) cell IDs.
+#' @inheritParams import_data
 #' @param use_ondisc (optional; default `FALSE`) a logical indicating whether to
 #' store the expression data in a disk-backed `ondisc` matrix (`TRUE`) or an
 #' in-memory sparse matrix (`FALSE`).
@@ -304,10 +314,11 @@ import_data_from_cellranger <- function(
     grna_target_data_frame,
     extra_covariates = data.frame(),
     use_ondisc = FALSE,
-    directory_to_write = NULL
+    directory_to_write = NULL,
+    metadata = list()
 ) {
-    # take cases on use_ondisc
-    if (!use_ondisc) {
+    check_screen_metadata(metadata)
+    sceptre_object <- if (!use_ondisc) {
         import_data_from_cellranger_memory(
             directories,
             moi,
@@ -323,7 +334,19 @@ import_data_from_cellranger <- function(
             directory_to_write
         )
     }
+    S4Vectors::metadata(sceptre_object@data) <- metadata
+    sceptre_object
 }
+
+read_cellranger_features <- function(path) {
+    data.table::fread(
+        file = path,
+        colClasses = c("character", "character", "character"),
+        col.names = c("feature_id", "feature_name", "modality"),
+        header = FALSE
+    )
+}
+
 
 # 1. memory
 import_data_from_cellranger_memory <- function(
@@ -426,12 +449,7 @@ import_data_from_cellranger_memory <- function(
     }
 
     # 4. obtain the feature data frame; determine the ids of each feature
-    feature_df <- data.table::fread(
-        file = feature_fps[1],
-        colClasses = c("character", "character", "character"),
-        col.names = c("feature_id", "feature_name", "modality"),
-        header = FALSE
-    )
+    feature_df <- read_cellranger_features(feature_fps[1])
     if (!("CRISPR Guide Capture" %in% feature_df$modality)) {
         stop(
             "The features.tsv file should contain the modality `CRISPR Guide Capture`."
@@ -450,12 +468,7 @@ import_data_from_cellranger_memory <- function(
         message("Processing directory ", i, ".")
         # check that the features df matches
         features_fp <- feature_fps[i]
-        curr_feature_df <- data.table::fread(
-            file = features_fp,
-            colClasses = c("character", "character", "character"),
-            col.names = c("feature_id", "feature_name", "modality"),
-            header = FALSE
-        )
+        curr_feature_df <- read_cellranger_features(features_fp)
         if (!isTRUE(all.equal(feature_df, curr_feature_df))) {
             stop("The features.tsv files must match across directories.")
         }
@@ -630,12 +643,12 @@ import_data_from_cellranger_use_ondisc <- function(
         invisible()
 
     # 3. With vector_id, sum the guide counts for each vector in each cell.
-    vector_data <- prepare_vectors(out$grna, grna_target_data_frame, targets)
+    guide_data <- prepare_guides(out$grna, grna_target_data_frame, targets)
     covariate_df <- out$cellwise_covariates
-    if (!is.null(vector_data)) {
+    if (!is.null(guide_data$vector_counts)) {
         # ondisc counted individual guides. Recompute the cell covariates
         # and the inputs to maximum assignment using the vector sums.
-        summaries <- compute_grna_covariates(vector_data$counts)
+        summaries <- compute_grna_covariates(guide_data$vector_counts)
         covariate_df[, names(summaries)] <- summaries
     }
     colnames(covariate_df) <- gsub(
@@ -648,6 +661,13 @@ import_data_from_cellranger_use_ondisc <- function(
         covariate_df <- cbind(extra_covariates, covariate_df)
     }
 
+    # ondisc returns gene IDs but drops the symbols in features.tsv.
+    # Recover them in the same row order as the gene counts.
+    path <- list.files(directories[1L], "features[.]tsv([.]gz)?$", full.names = TRUE)
+    features <- read_cellranger_features(path)
+    genes <- features[features$modality == "Gene Expression", ]
+    gene_names <- genes$feature_name[match(rownames(out$gene), genes$feature_id)]
+
     # 4. initialize the sceptre_object
     sceptre_object <- init_sceptre_object(
         response_matrix = out$gene,
@@ -655,7 +675,8 @@ import_data_from_cellranger_use_ondisc <- function(
         covariate_data_frame = covariate_df,
         moi = moi,
         grna_target_data_frame = targets,
-        vector_data = vector_data
+        response_names = gene_names,
+        guide_data = guide_data
     )
 
     # 5. add integer id
@@ -685,6 +706,7 @@ import_data_from_cellranger_use_ondisc <- function(
 #'
 #' The example data shipped with the package (used in the examples below) are a small subset of Parse Biosciences' "Technical Performance of CRISPR Detect in Cell Lines" demo dataset, used under the Creative Commons Attribution 4.0 International (CC BY 4.0) license, with attribution to Parse Biosciences. See \url{https://www.parsebiosciences.com/datasets/technical-performance-of-crispr-detect-in-cell-lines/}.
 #'
+#' @inheritParams import_data
 #' @param gene_mat_fp file path to the gene `count_matrix.mtx` file.
 #' @param grna_mat_fp file path to the gRNA `count_matrix.mtx` file.
 #' @param all_genes_fp file path to the `all_genes.csv` file containing the gene
@@ -736,8 +758,10 @@ import_data_from_parse <- function(
     all_grnas_fp,
     moi,
     grna_target_data_frame,
-    extra_covariates = data.frame()
+    extra_covariates = data.frame(),
+    metadata = list()
 ) {
+    check_screen_metadata(metadata)
     # 1. check that files exist
     fps <- c(
         gene_mat_fp = gene_mat_fp,
@@ -790,6 +814,7 @@ import_data_from_parse <- function(
         extra_covariates = extra_covariates,
         response_names = gene_names
     )
+    S4Vectors::metadata(sceptre_object@data) <- metadata
     return(sceptre_object)
 }
 
@@ -797,13 +822,33 @@ import_data_from_parse <- function(
 ##################
 # HELPER FUNCTIONS
 ##################
+
+# Check the names before a disk-backed import creates files.
+check_screen_metadata <- function(metadata) {
+    if (!is.list(metadata) || is.data.frame(metadata)) {
+        stop("`metadata` must be a named list.")
+    }
+    if (length(metadata) == 0L) {
+        return(invisible(NULL))
+    }
+    fields <- names(metadata)
+    if (
+        is.null(fields) || anyNA(fields) ||
+            any(!nzchar(trimws(fields))) || anyDuplicated(fields)
+    ) {
+        stop("Give each entry in `metadata` a unique, nonblank name.")
+    }
+}
+
+
 init_sceptre_object <- function(
     response_matrix,
     grna_matrix,
     covariate_data_frame,
     moi,
     grna_target_data_frame,
-    vector_data
+    response_names,
+    guide_data
 ) {
     # create sceptre_object
     sceptre_object <- methods::new("sceptre_object")
@@ -816,12 +861,14 @@ init_sceptre_object <- function(
     )
     covariate_data_frame$grna_feature_w_max_expression <- covariate_data_frame$grna_frac_umis_max_feature <- NULL
 
-    # Without vector_id, vector_data is NULL. Otherwise the list contains
-    #   $annotations - original guide annotations in grna_matrix row order
-    #   $counts - summed UMIs for each vector (rows) and cell (columns)
     sceptre_object@data <- new_screen(
-        response_matrix, grna_matrix, covariate_data_frame, vector_data
+        response_matrix, grna_matrix, covariate_data_frame, guide_data
     )
+    # Omit gene_name when the caller supplied only response IDs. SCE
+    # import then uses those IDs to identify mitochondrial genes.
+    if (!identical(response_names, NA_character_)) {
+        SummarizedExperiment::rowData(sceptre_object@data)$gene_name <- response_names
+    }
     sceptre_object@low_moi <- (moi == "low")
     sceptre_object@covariate_names <- sort(colnames(covariate_data_frame))
     sceptre_object@grna_target_data_frame <- grna_target_data_frame |>
@@ -928,16 +975,16 @@ process_covariates_and_matrices <- function(
         make_row_accessible = TRUE
     )
 
-    # If vector_id is supplied, align the annotations with the guide rows
-    # and sum the guide counts for each vector in each cell.
-    vector_data <- prepare_vectors(
+    # Keep guide annotations in count matrix order, even for vector analyses.
+    guide_data <- prepare_guides(
         grna_matrix, grna_target_data_frame, targets
     )
 
     # Count two detected guides on the same vector as one detected vector.
+    vector_counts <- guide_data$vector_counts
     covariate_data_frame <- auto_compute_cell_covariates(
         response_matrix = response_matrix,
-        grna_matrix = if (is.null(vector_data)) grna_matrix else vector_data$counts,
+        grna_matrix = if (is.null(vector_counts)) grna_matrix else vector_counts,
         extra_covariates = extra_covariates,
         response_names = if (identical(response_names, NA_character_)) {
             rownames(response_matrix)
@@ -954,6 +1001,6 @@ process_covariates_and_matrices <- function(
         response_matrix = response_matrix,
         grna_matrix = grna_matrix,
         targets = targets,
-        vector_data = vector_data
+        guide_data = guide_data
     ))
 }
