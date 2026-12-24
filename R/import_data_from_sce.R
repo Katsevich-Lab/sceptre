@@ -1,50 +1,40 @@
 #' Import an annotated SingleCellExperiment
 #'
-#' Use the `counts` assay for responses and the `counts` assay of the
-#' `grna` alternative experiment for guides. Both must be in-memory count
-#' matrices as in [import_data()]. Row names give response and guide IDs.
-#' If a count matrix stores row names, they must match the corresponding
-#' experiment's row names in order. Use unique names for the columns of
-#' `rowData` that sceptre reads.
-#' For mitochondrial QC, sceptre looks for the prefix `MT-` in
-#' `rowData(sce)$gene_name`, or in the response IDs if that column is absent.
-#' Supply gene symbols in `gene_name` if the IDs are Ensembl IDs. If no
-#' names match, sceptre skips mitochondrial QC.
+#' Supply in-memory `counts` assays for the responses and the `grna`
+#' alternative experiment. Use nonnegative whole-number UMI counts as in
+#' [import_data()]. Stored row names must match the experiment's
+#' feature IDs in order. Give each annotation used by sceptre a unique name.
 #'
-#' In the guide experiment's `rowData`, supply a `grna_target` for every
-#' guide. Use `"non-targeting"` for controls. An optional `vector_id`
-#' column groups guides as in [import_data()]. The alternative experiment
-#' name `vector` is reserved for the sums over guides on each vector.
+#' In guide `rowData`, supply a `grna_target` for every guide. Use
+#' `"non-targeting"` for controls. With `vector_id`, sceptre keeps the guide
+#' counts and stores their sums in a reserved `vector` alternative experiment.
 #'
-#' For [construct_cis_pairs()], supply target coordinates in `target_chr`,
-#' `target_start` and `target_end`, or use the `chr`, `start` and `end`
-#' convention of [import_data()]. Use one convention only. Supply numeric,
-#' 1-based, inclusive positions. Leave all three values missing for a guide
-#' without coordinates. For a vector, supply coordinates for all its guides
-#' on the same chromosome or omit them for all its guides. The guide experiment's
-#' `rowRanges` describe guide locations and never supply target coordinates.
+#' For [construct_cis_pairs()], supply `target_chr`, `target_start` and
+#' `target_end` in guide `rowData`, or use `chr`, `start` and `end`.
+#' Positions are positive integers, 1-based and inclusive. Leave all three
+#' fields missing for unlocated guides. Guides on a vector must share a
+#' chromosome or all lack coordinates. Guide `rowRanges` are ignored.
 #'
-#' Keep cells in the same order in the response and guide experiments.
-#' Import uses the screen's column names. After a whole-screen rename,
-#' one experiment may still use the original barcodes if the old and new
-#' names have no IDs in common. Within each experiment, all stored cell
-#' labels must agree. Import never reorders cells.
-#' If the screen has no column names, sceptre uses the stored cell IDs or
-#' assigns `"cell_1"`, `"cell_2"`, ... in column order if none are available.
+#' For mitochondrial QC, sceptre checks `rowData(sce)$gene_name` for the
+#' `MT-` prefix, falling back to response IDs when that column is absent.
+#' Supply gene symbols if IDs are Ensembl IDs. With no matches, sceptre
+#' skips mitochondrial QC.
 #'
-#' sceptre treats all columns of `colData(sce)` as `extra_covariates` in
-#' [import_data()]. It checks every column at import and considers each
-#' one when constructing the default formula. Give each column a unique
-#' name. Use numeric, logical, character or factor columns with no missing
-#' or infinite values.
+#' Cell order must agree across assays. Import keeps the screen's cell IDs,
+#' falling back to stored barcodes, then `cell_1`, `cell_2`, ... in order.
+#' After a rename, an experiment may retain its original barcodes if they
+#' share no IDs with the new names. Stored labels within it must agree.
+#'
+#' All `colData(sce)` columns become `extra_covariates` as in [import_data()].
+#' Give them unique names and numeric, logical, character or factor values
+#' without missing or infinite entries. The default formula considers every column.
 #' The names `response_n_nonzero`, `response_n_umis`, `response_p_mito`,
 #' `grna_n_nonzero` and `grna_n_umis` are reserved for computed QC metrics.
 #'
 #' @param sce A [SingleCellExperiment::SingleCellExperiment] with cells in columns.
 #' @inheritParams import_data
-#' @return A [sceptre_object-class] containing the annotated screen. Import
-#'   leaves `sce` unchanged. [get_cell_covariates()] returns the computed
-#'   QC metrics followed by all columns of `colData(sce)`.
+#' @return A [sceptre_object-class] preserving the screen's annotations. Import
+#'   leaves `sce` unchanged.
 #' @export
 #' @examples
 #' guides <- SummarizedExperiment::SummarizedExperiment(
@@ -67,9 +57,7 @@ import_data_from_sce <- function(sce, moi) {
         stop("Supply one alternative experiment named `grna`.")
     }
     if ("vector" %in% experiments) {
-        stop(
-            "Rename the `vector` alternative experiment. sceptre uses this name for vector sums."
-        )
+        stop("Rename the `vector` experiment. This name is reserved for sums.")
     }
     guides <- SingleCellExperiment::altExp(sce, "grna", withDimnames = FALSE)
     cell_ids <- sce_cell_ids(sce, guides)
@@ -77,15 +65,13 @@ import_data_from_sce <- function(sce, moi) {
 
     # For mitochondrial QC, prefer gene symbols to IDs such as Ensembl IDs.
     responses <- SummarizedExperiment::rowData(sce)
-    gene_names <- sce_annotation(responses, "gene_name")
-    if (is.null(gene_names)) {
-        gene_names <- rownames(sce)
-    } else {
-        gene_names <- as.character(gene_names)
-    }
+    gene_names <- sce_annotation(
+        responses,
+        "gene_name",
+        default = rownames(sce)
+    )
 
-    # A formula refers to each covariate by name. With duplicate names,
-    # R would silently use only the first matching column.
+    # Formula terms must identify a single column.
     cell_metadata <- SummarizedExperiment::colData(sce)
     if (anyDuplicated(names(cell_metadata))) {
         stop("Give each column of `colData(sce)` a unique name.")
@@ -98,7 +84,7 @@ import_data_from_sce <- function(sce, moi) {
         grna_target_data_frame = sce_targets(guides),
         moi = moi,
         extra_covariates = as.data.frame(cell_metadata, optional = TRUE),
-        response_names = gene_names,
+        response_names = as.character(gene_names),
         screen = sce
     )
 }
@@ -106,13 +92,13 @@ import_data_from_sce <- function(sce, moi) {
 
 # Read one value per feature. A name lookup alone would silently use the
 # first of two columns with the same name.
-sce_annotation <- function(annotations, field) {
+sce_annotation <- function(annotations, field, default = NULL) {
     if (sum(names(annotations) %in% field) > 1L) {
         stop("Repeated column in rowData: ", field)
     }
     values <- annotations[[field]]
     if (is.null(values)) {
-        return(NULL)
+        return(default)
     }
     if (methods::is(values, "Rle")) {
         values <- as.vector(values)
@@ -217,9 +203,7 @@ sce_targets <- function(guides) {
         return(targets)
     }
     if (!all(present)) {
-        stop(
-            "Supply chromosome, start and end together for target coordinates."
-        )
+        stop("Supply chr, start and end together for target coordinates.")
     }
     targets$chr <- as.character(sce_annotation(annotations, fields[1L]))
     targets$start <- sce_positions(sce_annotation(annotations, fields[2L]))
@@ -228,7 +212,7 @@ sce_targets <- function(guides) {
     if (any(missing %in% 1:2)) {
         stop("Supply all three target coordinates or none for each guide.")
     }
-    if (any(!nzchar(trimws(targets$chr), keepNA = TRUE), na.rm = TRUE)) {
+    if (any(trimws(targets$chr) == "", na.rm = TRUE)) {
         stop("Supply a nonblank target chromosome.")
     }
     if (any(targets$end < targets$start, na.rm = TRUE)) {

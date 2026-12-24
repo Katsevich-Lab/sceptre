@@ -13,49 +13,39 @@ import_data_from_sce(sce, moi)
 "high".}
 }
 \value{
-A \linkS4class{sceptre_object} containing the annotated screen. Import
-leaves \code{sce} unchanged. \code{\link[=get_cell_covariates]{get_cell_covariates()}} returns the computed
-QC metrics followed by all columns of \code{colData(sce)}.
+A \linkS4class{sceptre_object} preserving the screen's annotations. Import
+leaves \code{sce} unchanged.
 }
 \description{
-Use the \code{counts} assay for responses and the \code{counts} assay of the
-\code{grna} alternative experiment for guides. Both must be in-memory count
-matrices as in \code{\link[=import_data]{import_data()}}. Row names give response and guide IDs.
-If a count matrix stores row names, they must match the corresponding
-experiment's row names in order. Use unique names for the columns of
-\code{rowData} that sceptre reads.
-For mitochondrial QC, sceptre looks for the prefix \verb{MT-} in
-\code{rowData(sce)$gene_name}, or in the response IDs if that column is absent.
-Supply gene symbols in \code{gene_name} if the IDs are Ensembl IDs. If no
-names match, sceptre skips mitochondrial QC.
+Supply in-memory \code{counts} assays for the responses and the \code{grna}
+alternative experiment. Use nonnegative whole-number UMI counts as in
+\code{\link[=import_data]{import_data()}}. Stored row names must match the experiment's
+feature IDs in order. Give each annotation used by sceptre a unique name.
 }
 \details{
-In the guide experiment's \code{rowData}, supply a \code{grna_target} for every
-guide. Use \code{"non-targeting"} for controls. An optional \code{vector_id}
-column groups guides as in \code{\link[=import_data]{import_data()}}. The alternative experiment
-name \code{vector} is reserved for the sums over guides on each vector.
+In guide \code{rowData}, supply a \code{grna_target} for every guide. Use
+\code{"non-targeting"} for controls. With \code{vector_id}, sceptre keeps the guide
+counts and stores their sums in a reserved \code{vector} alternative experiment.
 
-For \code{\link[=construct_cis_pairs]{construct_cis_pairs()}}, supply target coordinates in \code{target_chr},
-\code{target_start} and \code{target_end}, or use the \code{chr}, \code{start} and \code{end}
-convention of \code{\link[=import_data]{import_data()}}. Use one convention only. Supply numeric,
-1-based, inclusive positions. Leave all three values missing for a guide
-without coordinates. For a vector, supply coordinates for all its guides
-on the same chromosome or omit them for all its guides. The guide experiment's
-\code{rowRanges} describe guide locations and never supply target coordinates.
+For \code{\link[=construct_cis_pairs]{construct_cis_pairs()}}, supply \code{target_chr}, \code{target_start} and
+\code{target_end} in guide \code{rowData}, or use \code{chr}, \code{start} and \code{end}.
+Positions are positive integers, 1-based and inclusive. Leave all three
+fields missing for unlocated guides. Guides on a vector must share a
+chromosome or all lack coordinates. Guide \code{rowRanges} are ignored.
 
-Keep cells in the same order in the response and guide experiments.
-Import uses the screen's column names. After a whole-screen rename,
-one experiment may still use the original barcodes if the old and new
-names have no IDs in common. Within each experiment, all stored cell
-labels must agree. Import never reorders cells.
-If the screen has no column names, sceptre uses the stored cell IDs or
-assigns \code{"cell_1"}, \code{"cell_2"}, ... in column order if none are available.
+For mitochondrial QC, sceptre checks \code{rowData(sce)$gene_name} for the
+\verb{MT-} prefix, falling back to response IDs when that column is absent.
+Supply gene symbols if IDs are Ensembl IDs. With no matches, sceptre
+skips mitochondrial QC.
 
-sceptre treats all columns of \code{colData(sce)} as \code{extra_covariates} in
-\code{\link[=import_data]{import_data()}}. It checks every column at import and considers each
-one when constructing the default formula. Give each column a unique
-name. Use numeric, logical, character or factor columns with no missing
-or infinite values.
+Cell order must agree across assays. Import keeps the screen's cell IDs,
+falling back to stored barcodes, then \code{cell_1}, \code{cell_2}, ... in order.
+After a rename, an experiment may retain its original barcodes if they
+share no IDs with the new names. Stored labels within it must agree.
+
+All \code{colData(sce)} columns become \code{extra_covariates} as in \code{\link[=import_data]{import_data()}}.
+Give them unique names and numeric, logical, character or factor values
+without missing or infinite entries. The default formula considers every column.
 The names \code{response_n_nonzero}, \code{response_n_umis}, \code{response_p_mito},
 \code{grna_n_nonzero} and \code{grna_n_umis} are reserved for computed QC metrics.
 }
