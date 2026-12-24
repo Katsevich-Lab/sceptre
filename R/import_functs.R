@@ -922,9 +922,7 @@ process_covariates_and_matrices <- function(
     # row per vector instead of one row per guide.
     targets <- analysis_targets(grna_target_data_frame)
 
-    # Store counts by row so we can read one guide at a time. When
-    # converting sparse triplets, Matrix combines repeated entries
-    # for the same guide and cell.
+    # Store counts by row so we can read one guide at a time.
     grna_matrix <- set_matrix_accessibility(
         grna_matrix,
         make_row_accessible = TRUE
