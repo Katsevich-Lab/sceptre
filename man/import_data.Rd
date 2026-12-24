@@ -33,7 +33,15 @@ should be assigned a label of "non-targeting". Optionally,
 \code{grna_target_data_frame} can contain columns \code{chr}, \code{start}, and \code{end},
 giving the chromosome, start coordinate, and end coordiante, respectively, of
 each gRNA. Additionally, \code{grna_target_data_frame} can contain the column
-\code{vector_id} specifying the vector to which a given gRNA belongs.}
+\code{vector_id} specifying the vector to which a given gRNA belongs.
+List each \code{grna_id} at most once. With \code{vector_id}, supply a nonempty ID
+for every listed guide. Neither guide nor vector IDs may contain \code{&} or
+equal \code{"non-targeting"}. A vector may share an ID with one of its own
+guides. Guides on one vector must share a target and, if supplied, a
+chromosome. For cis pairs, sceptre uses their smallest start and largest end.
+Import retains the original guides and sums mapped counts by vector
+before computing cell covariates. Guides absent from the table contribute
+to no vector.}
 
 \item{moi}{a string indicating the MOI of the dataset, either "low" or
 "high".}
@@ -69,6 +77,10 @@ an initialized \code{sceptre_object}
 large-scale data. See
 \href{https://timothy-barry.github.io/sceptre-book/import-data.html#import-data-from-a-collection-of-r-objects}{Chapter 1 of the manual}
 for more detailed information about this function.
+}
+\details{
+Supply nonnegative whole-number UMI counts in both matrices.
+R may store these counts as integers or doubles.
 }
 \examples{
 data("lowmoi_example_data")

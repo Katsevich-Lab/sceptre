@@ -16,6 +16,10 @@
 #' `get_cell_covariates()` returns the cell covariate data frame contained
 #' within a `sceptre_object`.
 #'
+#' If you supplied `vector_id` at import, `get_grna_matrix()` returns one row
+#' per vector, summed over its guides. In `get_cell_covariates()`, `grna_n_umis`
+#' gives the total across vectors and `grna_n_nonzero` counts detected vectors.
+#'
 #' In-memory count matrices use the screen's shared cell IDs as column
 #' names. Legacy ondisc matrices retain their stored names.
 #' @export
@@ -46,8 +50,9 @@ get_response_matrix <- function(sceptre_object) {
 #' @rdname get_response_matrix
 #' @export
 get_grna_matrix <- function(sceptre_object) {
-    guide_experiment <- SingleCellExperiment::altExp(get_screen(sceptre_object), "grna")
-    get_screen_counts(guide_experiment)
+    screen <- get_screen(sceptre_object)
+    experiment <- if (has_vector_counts(screen)) "vector" else "grna"
+    get_screen_counts(SingleCellExperiment::altExp(screen, experiment))
 }
 
 #' Get cell covariates
@@ -97,7 +102,8 @@ get_screen_counts <- function(experiment) {
 #' whether to return the gRNA-to-cell assignment matrix after cellwise QC has
 #' been applied (default `FALSE`)
 #'
-#' @return a sparse logical matrix containing the gRNA-to-cell assignments
+#' @return a sparse logical matrix containing the gRNA-to-cell assignments.
+#' If you supplied `vector_id` at import, each row gives one vector's assignments.
 #' @export
 #' @examples
 #' data(highmoi_example_data)

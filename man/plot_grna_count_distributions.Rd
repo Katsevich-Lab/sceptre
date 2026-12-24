@@ -20,7 +20,8 @@ number of randomly selected gRNAs to plot}
 
 \item{grnas_to_plot}{(optional; default \code{NULL}) a character vector giving the
 names of one or more specific gRNAs to plot. If \code{NULL}, then
-\code{n_grnas_to_plot} random gRNAs are plotted.}
+\code{n_grnas_to_plot} random gRNAs are plotted. If you supplied \code{vector_id}
+at import, use vector IDs to plot counts summed over each vector's guides.}
 
 \item{threshold}{(optional; default \code{NULL}) an integer representing a gRNA
 count cut-off; if provided, the bins of length 1 will go up to and include

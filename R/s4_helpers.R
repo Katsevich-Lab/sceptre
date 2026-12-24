@@ -7,6 +7,7 @@ setMethod("show", signature = signature("sceptre_object"), function(object) {
     n_cells <- ncol(get_response_matrix(object))
     n_responses <- nrow(get_response_matrix(object))
     grna_target_data_frame <- object@grna_target_data_frame
+    unit <- assignment_unit(object)
     n_nt_grnas <- grna_target_data_frame |>
         dplyr::filter(grna_target == "non-targeting") |>
         nrow()
@@ -38,11 +39,11 @@ setMethod("show", signature = signature("sceptre_object"), function(object) {
         crayon::blue(moi),
         " multiplicity-of-infection \n\t\U2022 ",
         crayon::blue(n_targeting_grnas),
-        " targeting gRNAs (distributed across ",
+        " targeting ", unit, "s (distributed across ",
         crayon::blue(n_targeting_grna_targets),
         " targets) \n\t\U2022 ",
         crayon::blue(n_nt_grnas),
-        " non-targeting gRNAs \n\t\U2022 ",
+        " non-targeting ", unit, "s \n\t\U2022 ",
         crayon::blue(n_covariates),
         " covariates (",
         covariates,
@@ -230,15 +231,16 @@ setMethod("print", signature = signature("sceptre_object"), function(x) {
     # 3. print the gRNA-to-cell assignment information
     grna_assignment_run <- funct_run_vect[["assign_grnas"]]
     if (grna_assignment_run) {
+        unit <- assignment_unit(x)
         mean_cells_per_grna <- x@mean_cells_per_grna
         cat(
             paste0(
-                "\n\ngRNA-to-cell assignment information:",
+                "\n\n", unit, "-to-cell assignment information:",
                 "\n\t\U2022 Assignment method: ",
                 crayon::blue(x@grna_assignment_method),
-                "\n\t\U2022 Mean N cells per gRNA: ",
+                "\n\t\U2022 Mean N cells per ", unit, ": ",
                 crayon::blue(mean_cells_per_grna |> round(2)),
-                "\n\t\U2022 Mean N gRNAs per cell (MOI): ",
+                "\n\t\U2022 Mean N ", unit, "s per cell (MOI): ",
                 if (x@grna_assignment_method == "maximum") {
                     "not computed when using \"maximum\" assignment method"
                 } else {

@@ -26,20 +26,7 @@ check_import_data_inputs <- function(
         stop("The rownames of the `grna_matrix` must be unique.")
     }
 
-    # 5. ensure that the ampersand symbol (&) is absent from the grna ids;
-    # ensure that no gRNA is named "non-targeting"
-    problematic_grna_ids <- grep(pattern = "&", x = grna_ids)
-    if (length(problematic_grna_ids) >= 1) {
-        stop(paste0(
-            "The ampersand character (&) cannot be present in the gRNA IDs. The following gRNA IDs contain an ampersand: ",
-            paste0(grna_ids[problematic_grna_ids], collapse = ", ")
-        ))
-    }
-    if (any(grna_ids == "non-targeting")) {
-        stop(
-            "No individual gRNA can have the ID `non-targeting`. The string `non-targeting` is reserved for the `grna_target` column of the `grna_target_data_frame`."
-        )
-    }
+    check_assignment_ids(grna_ids, "gRNA")
 
     # 6. check that the ids in the grna group data frame are a subset of the ids
     # in the grna matrix
@@ -213,6 +200,27 @@ check_import_data_inputs <- function(
     }
 
     return(NULL)
+}
+
+
+# Calibration joins IDs with "&". Assignment uses "non-targeting" to
+# identify controls. Both conventions apply to guides and vectors.
+check_assignment_ids <- function(ids, unit) {
+    invalid <- grep("&", ids, fixed = TRUE, value = TRUE)
+    if (length(invalid) > 0L) {
+        stop(
+            "The ampersand character (&) cannot be present in the ", unit,
+            " IDs. The following ", unit, " IDs contain an ampersand: ",
+            paste(unique(invalid), collapse = ", ")
+        )
+    }
+    if ("non-targeting" %in% ids) {
+        stop(
+            "No individual ", unit, " can have the ID `non-targeting`. ",
+            "The string `non-targeting` is reserved for the `grna_target` ",
+            "column of the `grna_target_data_frame`."
+        )
+    }
 }
 
 

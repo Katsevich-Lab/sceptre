@@ -25,6 +25,10 @@ get_cell_covariates(sceptre_object)
 \code{get_cell_covariates()} returns the cell covariate data frame contained
 within a \code{sceptre_object}.
 
+If you supplied \code{vector_id} at import, \code{get_grna_matrix()} returns one row
+per vector, summed over its guides. In \code{get_cell_covariates()}, \code{grna_n_umis}
+gives the total across vectors and \code{grna_n_nonzero} counts detected vectors.
+
 In-memory count matrices use the screen's shared cell IDs as column
 names. Legacy ondisc matrices retain their stored names.
 }

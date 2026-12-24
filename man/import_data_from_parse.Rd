@@ -35,7 +35,8 @@ should be assigned a label of "non-targeting". Optionally,
 \code{grna_target_data_frame} can contain columns \code{chr}, \code{start}, and \code{end},
 giving the chromosome, start coordinate, and end coordiante, respectively, of
 each gRNA. Additionally, \code{grna_target_data_frame} can contain the column
-\code{vector_id} specifying the vector to which a given gRNA belongs.}
+\code{vector_id} specifying the vector to which a given gRNA belongs.
+See \code{\link[=import_data]{import_data()}} for guide ID requirements and vector counts.}
 
 \item{extra_covariates}{(optional) a data frame containing extra covariates
 (e.g., batch, biological replicate) beyond those that \code{sceptre} can compute.}

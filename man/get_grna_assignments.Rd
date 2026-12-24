@@ -15,7 +15,8 @@ whether to return the gRNA-to-cell assignment matrix after cellwise QC has
 been applied (default \code{FALSE})}
 }
 \value{
-a sparse logical matrix containing the gRNA-to-cell assignments
+a sparse logical matrix containing the gRNA-to-cell assignments.
+If you supplied \code{vector_id} at import, each row gives one vector's assignments.
 }
 \description{
 \code{get_grna_assignments()} returns the gRNA-to-cell assignments contained

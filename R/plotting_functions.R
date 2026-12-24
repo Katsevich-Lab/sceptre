@@ -27,7 +27,8 @@ get_my_theme <- function(element_text_size = 11) {
 #' number of randomly selected gRNAs to plot
 #' @param grnas_to_plot (optional; default `NULL`) a character vector giving the
 #' names of one or more specific gRNAs to plot. If \code{NULL}, then
-#' `n_grnas_to_plot` random gRNAs are plotted.
+#' `n_grnas_to_plot` random gRNAs are plotted. If you supplied `vector_id`
+#' at import, use vector IDs to plot counts summed over each vector's guides.
 #' @param threshold (optional; default `NULL`) an integer representing a gRNA
 #' count cut-off; if provided, the bins of length 1 will go up to and include
 #' this value, after which the exponentially growing bins begin. A vertical line
@@ -69,6 +70,7 @@ plot_grna_count_distributions <- function(
     threshold = NULL,
     return_indiv_plots = FALSE
 ) {
+    unit <- assignment_unit(sceptre_object)
     grna_matrix <- get_grna_matrix(sceptre_object)
     # rounding just in case the user provides a non-integer one
     if (!is.null(threshold)) {
@@ -85,7 +87,7 @@ plot_grna_count_distributions <- function(
     } else {
         if (!(all(grnas_to_plot %in% rownames(grna_matrix)))) {
             stop(
-                "gRNA IDs must be a subset of the rownames of the gRNA matrix."
+                unit, " IDs must be a subset of the rownames of the ", unit, " matrix."
             )
         }
     }
@@ -217,7 +219,7 @@ plot_grna_count_distributions <- function(
     # for plots on the bottom row, add a x-axis label
     for (j in (1 + (n_row - 1) * n_col):length(grnas_to_plot)) {
         plot_list[[j]] <- plot_list[[j]] +
-            ggplot2::xlab("gRNA count") +
+            ggplot2::xlab(paste(unit, "count")) +
             ggplot2::theme(axis.title.x = ggplot2::element_text())
     }
     if (return_indiv_plots) {
@@ -250,7 +252,8 @@ plot_grna_count_distributions <- function(
 #' display in the plots of gRNA count versus cell assignment
 #' @param grnas_to_plot (optional; default \code{NULL}) a character vector
 #' giving the names of specific gRNAs to plot; if \code{NULL}, then the gRNAs
-#' are chosen at random.
+#' are chosen at random. If you supplied `vector_id` at import, use vector
+#' IDs to plot assignments and summed counts for those vectors.
 #' @param point_size (optional; default \code{0.9}) the size of the individual
 #' points in the plot
 #' @param transparency (optional; default \code{0.8}) the transparency of the
@@ -293,6 +296,7 @@ plot_assign_grnas <- function(
         )
     }
     init_assignments <- sceptre_object@initial_grna_assignment_list
+    unit <- assignment_unit(sceptre_object)
     grna_matrix <- get_grna_matrix(sceptre_object) |>
         set_matrix_accessibility(make_row_accessible = TRUE)
     grna_ids <- names(init_assignments)
@@ -310,7 +314,7 @@ plot_assign_grnas <- function(
     } else {
         if (!(all(grnas_to_plot %in% grna_ids))) {
             stop(
-                "gRNA IDs must be a subset of the rownames of the gRNA matrix."
+                unit, " IDs must be a subset of the rownames of the ", unit, " matrix."
             )
         }
     }
@@ -361,7 +365,7 @@ plot_assign_grnas <- function(
             breaks = c(0, 1, 5, 15, 50, 200, 1000, 5000, 10000)
         ) +
         ggplot2::xlab("Assignment") +
-        ggplot2::ylab("gRNA count") +
+        ggplot2::ylab(paste(unit, "count")) +
         get_my_theme() +
         ggplot2::theme(legend.position = "none") +
         ggplot2::theme(axis.title.x = ggplot2::element_blank()) +
@@ -396,8 +400,8 @@ plot_assign_grnas <- function(
             axis.ticks.y = ggplot2::element_blank()
         ) +
         ggplot2::xlab("N cells") +
-        ggplot2::ylab("gRNA") +
-        ggplot2::ggtitle("N cells per gRNA") +
+        ggplot2::ylab(unit) +
+        ggplot2::ggtitle(paste("N cells per", unit)) +
         ggplot2::geom_vline(
             xintercept = mean_c_cells_per_grna,
             col = "darkorchid1",
@@ -406,7 +410,7 @@ plot_assign_grnas <- function(
         ggplot2::annotate(
             geom = "text",
             label = paste0(
-                "Mean cells per\ngRNA = ",
+                "Mean cells per\n", unit, " = ",
                 round(mean_c_cells_per_grna, 2)
             ),
             x = Inf,
@@ -440,8 +444,8 @@ plot_assign_grnas <- function(
             ) +
             get_my_theme() +
             ggplot2::ylab("Frequency") +
-            ggplot2::ggtitle("N gRNAs per cell") +
-            ggplot2::xlab("N gRNAs") +
+            ggplot2::ggtitle(paste0("N ", unit, "s per cell")) +
+            ggplot2::xlab(paste0("N ", unit, "s")) +
             ggplot2::geom_vline(
                 xintercept = mean(n_grnas_per_cell),
                 col = "darkorchid1",
@@ -1175,19 +1179,20 @@ plot_cellwise_qc <- function(sceptre_object) {
     cell_removal_metrics <- sceptre_object@cell_removal_metrics
     n_orig_cells <- ncol(get_response_matrix(sceptre_object))
     cell_removal_metrics_frac <- cell_removal_metrics / n_orig_cells * 100
+    assignment_filter <- paste0("Zero or 2+ ", assignment_unit(sceptre_object), "s")
     df <- data.frame(
         fraction_cells_removed = cell_removal_metrics_frac,
         Filter = c(
             "N response UMIs",
             "N nonzero responses",
             "Percent mito",
-            "Zero or 2+ gRNAs",
+            assignment_filter,
             "User-specified",
             "Any filter"
         )
     )
     if (!sceptre_object@low_moi) {
-        df <- df |> dplyr::filter(Filter != "Zero or 2+ gRNAs")
+        df <- df |> dplyr::filter(Filter != assignment_filter)
     }
     # make a barplot. remove x-axis text
     p_a <- ggplot2::ggplot(

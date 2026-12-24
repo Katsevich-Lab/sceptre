@@ -10,6 +10,9 @@
 #' \href{https://timothy-barry.github.io/sceptre-book/import-data.html#import-data-from-a-collection-of-r-objects}{Chapter 1 of the manual}
 #' for more detailed information about this function.
 #'
+#' Supply nonnegative whole-number UMI counts in both matrices.
+#' R may store these counts as integers or doubles.
+#'
 #' @param response_matrix a matrix of response UMI counts, with responses in
 #' rows and cells in columns. The matrix should be of type `"matrix"`,
 #' `"dgCMatrix"`, `"dgRMatrix"`, or `"dgTMatrix"`. The row names of the matrix
@@ -26,6 +29,14 @@
 #' giving the chromosome, start coordinate, and end coordiante, respectively, of
 #' each gRNA. Additionally, `grna_target_data_frame` can contain the column
 #' `vector_id` specifying the vector to which a given gRNA belongs.
+#' List each `grna_id` at most once. With `vector_id`, supply a nonempty ID
+#' for every listed guide. Neither guide nor vector IDs may contain `&` or
+#' equal `"non-targeting"`. A vector may share an ID with one of its own
+#' guides. Guides on one vector must share a target and, if supplied, a
+#' chromosome. For cis pairs, sceptre uses their smallest start and largest end.
+#' Import retains the original guides and sums mapped counts by vector
+#' before computing cell covariates. Guides absent from the table contribute
+#' to no vector.
 #' @param moi a string indicating the MOI of the dataset, either "low" or
 #' "high".
 #' @param extra_covariates (optional) a data frame containing extra covariates
@@ -122,21 +133,12 @@ import_data_memory <- function(
     ) |>
         invisible()
 
-    # collapse gRNA matrix (if vector_id supplied)
-    if ("vector_id" %in% colnames(grna_target_data_frame)) {
-        grna_matrix <- collapse_grna_matrix(
-            grna_matrix = grna_matrix,
-            grna_target_data_frame = grna_target_data_frame
-        )
-        grna_target_data_frame <- collapse_grna_target_data_frame(
-            grna_target_data_frame
-        )
-    }
-
-    # process covariates and matrices
+    # Keep the original guide counts. If the table includes vector_id,
+    # use the summed counts for each vector to compute cell covariates.
     processed_inputs <- process_covariates_and_matrices(
         response_matrix = response_matrix,
         grna_matrix = grna_matrix,
+        grna_target_data_frame = grna_target_data_frame,
         extra_covariates = extra_covariates,
         response_names = response_names
     )
@@ -146,7 +148,8 @@ import_data_memory <- function(
         grna_matrix = processed_inputs$grna_matrix,
         covariate_data_frame = processed_inputs$covariate_data_frame,
         moi = moi,
-        grna_target_data_frame = grna_target_data_frame
+        grna_target_data_frame = processed_inputs$targets,
+        vector_data = processed_inputs$vector_data
     )
 }
 
@@ -172,10 +175,12 @@ import_data_use_ondisc <- function(
     # check directory_to_write
     directory_to_write <- prepare_directory_to_write(directory_to_write)
 
-    # process covariates and matrices
+    # Keep the original guide counts. If the table includes vector_id,
+    # use the summed counts for each vector to compute cell covariates.
     processed_inputs <- process_covariates_and_matrices(
         response_matrix = response_matrix,
         grna_matrix = grna_matrix,
+        grna_target_data_frame = grna_target_data_frame,
         extra_covariates = extra_covariates,
         response_names = response_names
     )
@@ -204,7 +209,8 @@ import_data_use_ondisc <- function(
         grna_matrix = out$grna_matrix,
         covariate_data_frame = covariate_data_frame,
         moi = moi,
-        grna_target_data_frame = grna_target_data_frame
+        grna_target_data_frame = processed_inputs$targets,
+        vector_data = processed_inputs$vector_data
     )
 
     # add integer id
@@ -256,6 +262,7 @@ import_data_use_ondisc <- function(
 #' giving the chromosome, start coordinate, and end coordiante, respectively, of
 #' each gRNA. Additionally, `grna_target_data_frame` can contain the column
 #' `vector_id` specifying the vector to which a given gRNA belongs.
+#' See [import_data()] for guide ID requirements and vector counts.
 #' @param extra_covariates (optional) a data frame containing extra covariates
 #' (e.g., batch, biological replicate) beyond those that `sceptre` can compute.
 #' If row names are supplied and cell barcodes are retained, the row names must
@@ -596,30 +603,23 @@ import_data_from_cellranger_use_ondisc <- function(
     extra_covariates,
     directory_to_write
 ) {
-    # 0. check that directory_to_write has been supplied
+    # 1. Validate the target table before ondisc creates any files.
+    # If vector_id is supplied, collapse the table to one row per vector.
+    targets <- analysis_targets(grna_target_data_frame)
     directory_to_write <- prepare_directory_to_write(directory_to_write)
 
-    # 1. call the corresponding ondisc function
-    vector_supplied <- "vector_id" %in% colnames(grna_target_data_frame)
+    # With the vector mapping, ondisc saves only the sum for each vector.
+    # We can't recover individual guide counts from those sums, so we
+    # pass NULL to preserve the raw counts for each guide.
     out <- ondisc::create_odm_from_cellranger(
         directories_to_load = directories,
         directory_to_write = directory_to_write,
         write_cellwise_covariates = FALSE,
-        grna_target_data_frame = if (vector_supplied) {
-            grna_target_data_frame
-        } else {
-            NULL
-        }
+        grna_target_data_frame = NULL
     )
 
-    # 1.5. update grna_target_data_frame, if vector supplied
-    if (vector_supplied) {
-        grna_target_data_frame <- collapse_grna_target_data_frame(
-            grna_target_data_frame
-        )
-    }
-
-    # 2. check data imports
+    # 2. Check that the listed guides occur in the imported matrix and
+    # that the response and guide matrices describe the same cells.
     check_import_data_inputs(
         out$gene,
         out$grna,
@@ -629,8 +629,15 @@ import_data_from_cellranger_use_ondisc <- function(
     ) |>
         invisible()
 
-    # 3. process the cellwise covariates
+    # 3. With vector_id, sum the guide counts for each vector in each cell.
+    vector_data <- prepare_vectors(out$grna, grna_target_data_frame, targets)
     covariate_df <- out$cellwise_covariates
+    if (!is.null(vector_data)) {
+        # ondisc counted individual guides. Recompute the cell covariates
+        # and the inputs to maximum assignment using the vector sums.
+        summaries <- compute_grna_covariates(vector_data$counts)
+        covariate_df[, names(summaries)] <- summaries
+    }
     colnames(covariate_df) <- gsub(
         pattern = "gene",
         replacement = "response",
@@ -647,7 +654,8 @@ import_data_from_cellranger_use_ondisc <- function(
         grna_matrix = out$grna,
         covariate_data_frame = covariate_df,
         moi = moi,
-        grna_target_data_frame = grna_target_data_frame
+        grna_target_data_frame = targets,
+        vector_data = vector_data
     )
 
     # 5. add integer id
@@ -693,6 +701,7 @@ import_data_from_cellranger_use_ondisc <- function(
 #' giving the chromosome, start coordinate, and end coordiante, respectively, of
 #' each gRNA. Additionally, `grna_target_data_frame` can contain the column
 #' `vector_id` specifying the vector to which a given gRNA belongs.
+#' See [import_data()] for guide ID requirements and vector counts.
 #' @param extra_covariates (optional) a data frame containing extra covariates
 #' (e.g., batch, biological replicate) beyond those that `sceptre` can compute.
 #'
@@ -793,21 +802,25 @@ init_sceptre_object <- function(
     grna_matrix,
     covariate_data_frame,
     moi,
-    grna_target_data_frame
+    grna_target_data_frame,
+    vector_data
 ) {
     # create sceptre_object
     sceptre_object <- methods::new("sceptre_object")
 
-    # process the covariate data frame
+    # Maximum assignment uses the top guide or vector in each cell and
+    # its share of the UMIs. Keep those two fields out of the model.
     sceptre_object@import_grna_assignment_info <- list(
         max_grna = covariate_data_frame$grna_feature_w_max_expression,
         max_grna_frac_umis = covariate_data_frame$grna_frac_umis_max_feature
     )
     covariate_data_frame$grna_feature_w_max_expression <- covariate_data_frame$grna_frac_umis_max_feature <- NULL
 
-    # set data fields
+    # Without vector_id, vector_data is NULL. Otherwise the list contains
+    #   $annotations - original guide annotations in grna_matrix row order
+    #   $counts - summed UMIs for each vector (rows) and cell (columns)
     sceptre_object@data <- new_screen(
-        response_matrix, grna_matrix, covariate_data_frame
+        response_matrix, grna_matrix, covariate_data_frame, vector_data
     )
     sceptre_object@low_moi <- (moi == "low")
     sceptre_object@covariate_names <- sort(colnames(covariate_data_frame))
@@ -901,12 +914,30 @@ check_path_has_no_tilde <- function(file_path, arg_name) {
 process_covariates_and_matrices <- function(
     response_matrix,
     grna_matrix,
+    grna_target_data_frame,
     extra_covariates,
     response_names
 ) {
+    # Validate the target table. If vector_id is supplied, return one
+    # row per vector instead of one row per guide.
+    targets <- analysis_targets(grna_target_data_frame)
+
+    # Store counts by row so we can read one guide at a time.
+    grna_matrix <- set_matrix_accessibility(
+        grna_matrix,
+        make_row_accessible = TRUE
+    )
+
+    # If vector_id is supplied, align the annotations with the guide rows
+    # and sum the guide counts for each vector in each cell.
+    vector_data <- prepare_vectors(
+        grna_matrix, grna_target_data_frame, targets
+    )
+
+    # Count two detected guides on the same vector as one detected vector.
     covariate_data_frame <- auto_compute_cell_covariates(
         response_matrix = response_matrix,
-        grna_matrix = grna_matrix,
+        grna_matrix = if (is.null(vector_data)) grna_matrix else vector_data$counts,
         extra_covariates = extra_covariates,
         response_names = if (identical(response_names, NA_character_)) {
             rownames(response_matrix)
@@ -918,53 +949,11 @@ process_covariates_and_matrices <- function(
         response_matrix,
         make_row_accessible = TRUE
     )
-    grna_matrix <- set_matrix_accessibility(
-        grna_matrix,
-        make_row_accessible = TRUE
-    )
     return(list(
         covariate_data_frame = covariate_data_frame,
         response_matrix = response_matrix,
-        grna_matrix = grna_matrix
+        grna_matrix = grna_matrix,
+        targets = targets,
+        vector_data = vector_data
     ))
-}
-
-
-collapse_grna_target_data_frame <- function(grna_target_data_frame) {
-    vector_nested_within_target <- (grna_target_data_frame |>
-        dplyr::group_by(vector_id) |>
-        dplyr::summarize(n_distinct_targets = length(unique(grna_target))) |>
-        dplyr::pull(n_distinct_targets) ==
-        1) |>
-        all()
-    if (!vector_nested_within_target) {
-        stop("`vector_id` must be nested within `grna_target`.")
-    }
-
-    grna_target_data_frame |>
-        dplyr::select(-grna_id) |>
-        dplyr::rename(grna_id = vector_id) |>
-        dplyr::distinct()
-}
-
-
-collapse_grna_matrix <- function(grna_matrix, grna_target_data_frame) {
-    # temporary function; we may rewrite this function to improve its
-    # speed and memory efficiency if multiguide vector data become more
-    # prevalent.
-    vector_ids <- grna_target_data_frame$vector_id |> unique()
-    grna_matrix <- as.matrix(grna_matrix)
-    n_cells <- ncol(grna_matrix)
-    grna_matrix_collapsed <- vapply(
-        vector_ids,
-        function(curr_vector_id) {
-            curr_grna_ids <- grna_target_data_frame |>
-                dplyr::filter(vector_id == curr_vector_id) |>
-                dplyr::pull(grna_id)
-            Matrix::colSums(grna_matrix[curr_grna_ids, , drop = FALSE])
-        },
-        FUN.VALUE = numeric(n_cells)
-    ) |>
-        t()
-    return(grna_matrix_collapsed)
 }

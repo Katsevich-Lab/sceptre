@@ -367,3 +367,46 @@ test_that("explicit sequential cell IDs are checked before computing covariates"
         )
     }
 })
+
+test_that("Cell Ranger imports agree on vector counts and maximum assignment inputs", {
+    inputs <- get_cellranger_test_inputs()
+    targets <- inputs$grna_target_data_frame
+    targets$vector_id <- ifelse(
+        targets$grna_target == "non-targeting", targets$grna_id,
+        paste0(targets$grna_target, "_v1")
+    )
+    directory <- withr::local_tempdir()
+    import <- function(mapping, backed) {
+        suppressMessages(import_data_from_cellranger(
+            inputs$directories, "high", mapping, use_ondisc = backed,
+            directory_to_write = directory
+        ))
+    }
+
+    repeated <- rbind(targets, targets[1L, ])
+    for (backed in c(FALSE, TRUE)) {
+        if (backed && !requireNamespace("ondisc", quietly = TRUE)) next
+        expect_error(import(repeated, backed), "Repeated IDs", fixed = TRUE)
+        expect_error(import(transform(targets, vector_id = "nt&A"), backed), "ampersand")
+        expect_length(list.files(directory), 0L)
+
+        object <- import(targets, backed)
+        raw <- SingleCellExperiment::altExp(object@data, "grna")
+        expect_setequal(rownames(raw), targets$grna_id)
+        counts <- as.matrix(get_grna_matrix(object))
+        expect_identical(rownames(counts), unique(targets$vector_id))
+        covariates <- get_cell_covariates(object)
+        expect_equal(covariates$grna_n_umis, unname(colSums(counts)))
+        expect_equal(covariates$grna_n_nonzero, unname(colSums(counts > 0)))
+
+        # Sum the original guides independently as a reference for both modes.
+        if (!backed) {
+            guides <- as.matrix(SummarizedExperiment::assay(raw, "counts"))
+            expected <- rowsum(guides[targets$grna_id, ], targets$vector_id, reorder = FALSE)
+            memory_maxima <- object@import_grna_assignment_info
+        } else {
+            expect_equal(object@import_grna_assignment_info, memory_maxima)
+        }
+        expect_equal(unname(counts), unname(expected))
+    }
+})
