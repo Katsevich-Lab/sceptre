@@ -1,5 +1,5 @@
-# Each row of the analysis table identifies one guide or one vector.
-# Check the mapping before either import path writes count files.
+# Validate the guide IDs. Without vector_id, return the original table.
+# With vector_id, check the mapping and return one target row per vector.
 analysis_targets <- function(grna_target_data_frame) {
     guide_ids <- grna_target_data_frame$grna_id
     repeated <- unique(guide_ids[duplicated(guide_ids)])
@@ -28,15 +28,17 @@ analysis_targets <- function(grna_target_data_frame) {
 }
 
 
-# Guide-specific annotations such as spacers belong on the original
-# guides. Including them here could give one vector several tests.
+# Build one target row per vector. Ignore guide-specific fields such as
+# spacer sequence so two different spacers cannot create duplicate tests.
 vector_targets <- function(guides) {
     targets <- dplyr::distinct(guides, vector_id, grna_target)
     if (anyDuplicated(targets$vector_id)) {
         stop("All guides on a vector must share the same target.")
     }
 
-    # construct_cis_pairs() uses the midpoint of the full target span.
+    # Keep each vector's smallest start and largest end. This lets
+    # construct_cis_pairs() find the full span of a target even when
+    # several vectors target it.
     if ("chr" %in% names(guides)) {
         locations <- dplyr::distinct(guides, vector_id, chr)
         if (anyDuplicated(locations$vector_id)) {
@@ -50,8 +52,8 @@ vector_targets <- function(guides) {
         targets$end <- as.vector(tapply(guides$end, index, max))
     }
 
-    # Preserve column order. Downstream code matches grna_id to the
-    # rows of get_grna_matrix(), which now represent vectors.
+    # Store vector IDs in grna_id so the assignment code can look up
+    # each vector by its row name in get_grna_matrix().
     fields <- intersect(names(guides), names(targets))
     targets |>
         dplyr::select(dplyr::all_of(fields)) |>
@@ -59,12 +61,14 @@ vector_targets <- function(guides) {
 }
 
 
-# Keep annotations in guide matrix order and sums in vector target order.
-# A guide absent from the table stays on the screen with no vector ID.
+# With vector_id, return the guide annotations and a matrix of UMI sums
+# with one row per vector and one column per cell. Otherwise return NULL.
 prepare_vectors <- function(grna_matrix, grna_target_data_frame, targets) {
     if (!"vector_id" %in% names(grna_target_data_frame)) {
         return(NULL)
     }
+    # Put annotations in the same order as the guide counts. A guide
+    # missing from the table keeps its counts and gets an NA vector ID.
     guide_rows <- match(rownames(grna_matrix), grna_target_data_frame$grna_id)
     annotations <- S4Vectors::DataFrame(
         grna_target_data_frame, check.names = FALSE
@@ -78,8 +82,10 @@ prepare_vectors <- function(grna_matrix, grna_target_data_frame, targets) {
 }
 
 
-# Return one row per vector, including vectors with no detected guides.
+# Follow the vector order in the target table, even if the guide matrix
+# lists the guides in a different order. Keep rows for all-zero vectors.
 sum_guides_by_vector <- function(grna_matrix, guide_to_vector, vector_ids) {
+    # Map each guide with a known vector ID to its output row.
     mapped <- which(!is.na(guide_to_vector))
     index <- match(guide_to_vector[mapped], vector_ids)
     if (methods::is(grna_matrix, "odm")) {
@@ -96,8 +102,8 @@ sum_guides_by_vector <- function(grna_matrix, guide_to_vector, vector_ids) {
 }
 
 
-# ondisc exposes one dense row at a time. Keep only its nonzero entries.
-# sparseMatrix adds counts that share a vector and cell.
+# Read one guide at a time from disk. Save its nonzero counts and the
+# corresponding cell indices to build a sparse matrix of vector sums.
 sum_ondisc_guides <- function(grna_matrix, mapped, index, vector_ids) {
     cells <- counts <- vector("list", length(mapped))
     for (k in seq_along(mapped)) {
@@ -105,6 +111,8 @@ sum_ondisc_guides <- function(grna_matrix, mapped, index, vector_ids) {
         cells[[k]] <- which(row != 0)
         counts[[k]] <- row[cells[[k]]]
     }
+    # Replace each guide's row number with its vector's row number.
+    # sparseMatrix adds the counts for each vector and cell.
     Matrix::sparseMatrix(
         i = rep.int(index, lengths(cells)),
         j = unlist(cells, use.names = FALSE),

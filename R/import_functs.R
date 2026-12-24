@@ -133,7 +133,8 @@ import_data_memory <- function(
     ) |>
         invisible()
 
-    # process covariates and matrices
+    # Keep the original guide counts. If the table includes vector_id,
+    # use the summed counts for each vector to compute cell covariates.
     processed_inputs <- process_covariates_and_matrices(
         response_matrix = response_matrix,
         grna_matrix = grna_matrix,
@@ -174,7 +175,8 @@ import_data_use_ondisc <- function(
     # check directory_to_write
     directory_to_write <- prepare_directory_to_write(directory_to_write)
 
-    # process covariates and matrices
+    # Keep the original guide counts. If the table includes vector_id,
+    # use the summed counts for each vector to compute cell covariates.
     processed_inputs <- process_covariates_and_matrices(
         response_matrix = response_matrix,
         grna_matrix = grna_matrix,
@@ -601,12 +603,14 @@ import_data_from_cellranger_use_ondisc <- function(
     extra_covariates,
     directory_to_write
 ) {
-    # 1. Check the target table before ondisc creates any files.
+    # 1. Validate the target table before ondisc creates any files.
+    # If vector_id is supplied, collapse the table to one row per vector.
     targets <- analysis_targets(grna_target_data_frame)
     directory_to_write <- prepare_directory_to_write(directory_to_write)
 
-    # Omit the mapping so ondisc writes the original guide counts.
-    # We sum them by vector below.
+    # With the vector mapping, ondisc saves only the sum for each vector.
+    # We can't recover individual guide counts from those sums, so we
+    # pass NULL to preserve the raw counts for each guide.
     out <- ondisc::create_odm_from_cellranger(
         directories_to_load = directories,
         directory_to_write = directory_to_write,
@@ -614,7 +618,8 @@ import_data_from_cellranger_use_ondisc <- function(
         grna_target_data_frame = NULL
     )
 
-    # 2. check data imports
+    # 2. Check that the listed guides occur in the imported matrix and
+    # that the response and guide matrices describe the same cells.
     check_import_data_inputs(
         out$gene,
         out$grna,
@@ -624,11 +629,12 @@ import_data_from_cellranger_use_ondisc <- function(
     ) |>
         invisible()
 
-    # 3. ondisc computed summaries from individual guides. For vector
-    # screens, replace those summaries with ones based on vector totals.
+    # 3. With vector_id, sum the guide counts for each vector in each cell.
     vectors <- prepare_vectors(out$grna, grna_target_data_frame, targets)
     covariate_df <- out$cellwise_covariates
     if (!is.null(vectors)) {
+        # ondisc counted individual guides. Recompute the cell covariates
+        # and the inputs to maximum assignment using the vector sums.
         summaries <- compute_grna_covariates(vectors$counts)
         covariate_df[, names(summaries)] <- summaries
     }
@@ -802,14 +808,16 @@ init_sceptre_object <- function(
     # create sceptre_object
     sceptre_object <- methods::new("sceptre_object")
 
-    # process the covariate data frame
+    # Maximum assignment uses the top guide or vector in each cell and
+    # its share of the UMIs. Keep those two fields out of the model.
     sceptre_object@import_grna_assignment_info <- list(
         max_grna = covariate_data_frame$grna_feature_w_max_expression,
         max_grna_frac_umis = covariate_data_frame$grna_frac_umis_max_feature
     )
     covariate_data_frame$grna_feature_w_max_expression <- covariate_data_frame$grna_frac_umis_max_feature <- NULL
 
-    # set data fields
+    # The screen keeps the original guides. The target table below has
+    # one row per vector when the analysis uses vector sums.
     sceptre_object@data <- new_screen(
         response_matrix, grna_matrix, covariate_data_frame, vectors
     )
@@ -909,16 +917,19 @@ process_covariates_and_matrices <- function(
     extra_covariates,
     response_names
 ) {
+    # Validate the target table. If vector_id is supplied, return one
+    # row per vector instead of one row per guide.
     targets <- analysis_targets(grna_target_data_frame)
 
-    # Combine repeated entries for each guide and cell before adding
-    # counts from different guides on the same vector.
+    # First combine repeated entries for the same guide and cell. Then
+    # sum the counts of different guides that share a vector.
     grna_matrix <- set_matrix_accessibility(
         grna_matrix,
         make_row_accessible = TRUE
     )
     vectors <- prepare_vectors(grna_matrix, grna_target_data_frame, targets)
 
+    # Count two detected guides on the same vector as one detected vector.
     covariate_data_frame <- auto_compute_cell_covariates(
         response_matrix = response_matrix,
         grna_matrix = if (is.null(vectors)) grna_matrix else vectors$counts,

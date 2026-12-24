@@ -160,8 +160,8 @@ new_screen <- function(
     colnames(guides) <- cell_ids
     SingleCellExperiment::altExp(screen, "grna", withDimnames = FALSE) <- guides
 
-    # Store vector counts alongside the original guides so both follow the
-    # screen's cell order and share its cell IDs.
+    # Storing both matrices in the screen keeps their columns aligned
+    # when users select or reorder cells.
     if (!is.null(vectors)) {
         vector_experiment <- SummarizedExperiment::SummarizedExperiment(
             assays = list(counts = vectors$counts)

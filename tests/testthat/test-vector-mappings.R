@@ -1,5 +1,6 @@
 test_that("different guide annotations give one target span and count per vector", {
-    # The two entries for g1 in cell 1 are valid matrix coordinates.
+    # In cell 1, g1 contributes 1 + 2 UMIs and g2 contributes 4.
+    # Both belong to vA, so its count should be 7.
     guides <- Matrix::sparseMatrix(
         i = c(1, 1, 2, 3), j = c(1, 1, 1, 2), x = c(1, 2, 4, 5),
         dimnames = list(c("g1", "g2", "g3"), c("c1", "c2")), repr = "T"
@@ -28,7 +29,8 @@ test_that("different guide annotations give one target span and count per vector
         rbind(vZ = c(c1 = 0, c2 = 5), vA = c(c1 = 7, c2 = 0))
     )
 
-    # The midpoint of vA is 40, even before setting analysis parameters.
+    # The guides on vA span positions 10 to 70. At distance zero,
+    # only r1 at the midpoint (40) should match.
     cis <- construct_cis_pairs(
         object, distance_threshold = 0L,
         response_position_data_frame = data.frame(
@@ -84,8 +86,9 @@ test_that("import rejects ambiguous mappings before writing files", {
     expect_length(list.files(directory), 0L)
 })
 
-# Two guides share vA. The control vector takes its guide's ID.
-# The last row is absent from the mapping and dominates cells 1 and 4.
+# Guides g1 and g2 share vA. The control vector uses its guide's ID, nt.
+# Guide "other" has the most UMIs in cell 1 and all the UMIs in cell 4,
+# but has no vector ID. Its counts should affect neither assignment nor QC.
 partial_vector_screen <- function() {
     guides <- rbind(
         g1 = c(3, 3, 0, 0, 1, 0),
