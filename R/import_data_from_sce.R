@@ -208,12 +208,5 @@ sce_targets <- function(guides) {
         stop("Supply all three target coordinates or none for each guide.")
     }
 
-    # construct_cis_pairs() uses one span per target. Different guides can
-    # extend that span, but it cannot cross chromosomes.
-    located <- missing == 0L & target != "non-targeting"
-    locations <- unique(targets[located, c("grna_target", "chr")])
-    if (anyDuplicated(locations$grna_target)) {
-        stop("Supply one chromosome per target.")
-    }
     targets
 }

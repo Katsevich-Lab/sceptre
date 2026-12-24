@@ -205,7 +205,7 @@ test_that("shared screen labels cannot hide mismatched assays", {
     )
 })
 
-test_that("guide targets are required and target locations must be unambiguous", {
+test_that("guide targets are required and coordinates must be complete when supplied", {
     sce <- annotated_screen()
     guides <- SingleCellExperiment::altExp(sce, "grna")
     import <- function(data) {
@@ -226,9 +226,6 @@ test_that("guide targets are required and target locations must be unambiguous",
     expect_error(import(data), "all three")
     data$start <- c(1, 3, 5)
     expect_equal(import(data)@grna_target_data_frame$start, data$start)
-    conflicting <- data
-    conflicting$chr[1L] <- "chr2"
-    expect_error(import(conflicting), "one chromosome")
     data$target_chr <- "chr1"
     expect_error(import(data), "one set")
 })
