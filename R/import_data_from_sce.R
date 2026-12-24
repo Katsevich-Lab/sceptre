@@ -77,8 +77,8 @@ import_data_from_sce <- function(sce, moi) {
 
     # A formula refers to each covariate by name. With duplicate names,
     # R would silently use only the first matching column.
-    cells <- SummarizedExperiment::colData(sce)
-    if (anyDuplicated(names(cells))) {
+    cell_metadata <- SummarizedExperiment::colData(sce)
+    if (anyDuplicated(names(cell_metadata))) {
         stop("Give each column of `colData(sce)` a unique name.")
     }
 
@@ -88,7 +88,7 @@ import_data_from_sce <- function(sce, moi) {
         grna_matrix = sce_counts(guides, "grna"),
         grna_target_data_frame = sce_targets(guides),
         moi = moi,
-        extra_covariates = as.data.frame(cells, optional = TRUE),
+        extra_covariates = as.data.frame(cell_metadata, optional = TRUE),
         response_names = gene_names
     )
 
