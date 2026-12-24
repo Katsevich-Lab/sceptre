@@ -1,6 +1,5 @@
-# These columns belong to sceptre. Use the same names when checking user
-# input and separating computed metrics from user metadata at import.
-computed_covariate_names <- c(
+# Reserve these names at import so new_screen() can identify sceptre's QC metrics.
+reserved_covariate_names <- c(
     "response_n_nonzero",
     "response_n_umis",
     "response_p_mito",
@@ -143,7 +142,7 @@ check_import_data_inputs <- function(
 
     # 10. check that column names of extra_covariates are not already taken
     extra_covariate_names <- colnames(extra_covariates)
-    if (any(extra_covariate_names %in% computed_covariate_names)) {
+    if (any(extra_covariate_names %in% reserved_covariate_names)) {
         stop(
             "The covariate names `response_n_nonzero`, `response_n_umis`, `response_p_mito`, `grna_n_nonzero`, and `grna_n_umis` are reserved. Change the column names of the `extra_covariates` data frame."
         )

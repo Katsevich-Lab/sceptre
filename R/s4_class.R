@@ -2,7 +2,8 @@
 #'
 #' A `sceptre_object` holds a screen and the analysis performed on it.
 #' Create one with [import_data()], [import_data_from_cellranger()],
-#' [import_data_from_parse()] or [import_data_from_sce()]. Save the returned
+#' [import_data_from_parse()] or [import_data_from_sce()].
+#' As you run each step, save the returned
 #' object to keep its settings, gRNA assignments, quality control (QC)
 #' decisions and results.
 #'
@@ -152,7 +153,7 @@ new_screen <- function(
     rownames(columns) <- cell_ids
 
     # Keep user annotations in colData and store sceptre's QC metrics separately.
-    computed <- names(columns) %in% computed_covariate_names
+    computed <- names(columns) %in% reserved_covariate_names
     screen <- SingleCellExperiment::SingleCellExperiment(
         assays = list(counts = response_matrix),
         colData = columns[, !computed, drop = FALSE]

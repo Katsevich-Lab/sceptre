@@ -122,15 +122,11 @@ sce_counts <- function(experiment, label) {
     if (is.null(ids) || anyNA(ids) || any(!nzchar(trimws(ids)))) {
         stop("Supply a nonblank ID for each row of the ", label, " experiment.")
     }
-    counts <- SummarizedExperiment::assay(
-        experiment,
-        "counts",
-        withDimnames = FALSE
-    )
+    counts <- get_screen_counts(experiment)
     if (methods::is(counts, "odm") || methods::is(counts, "DelayedMatrix")) {
         stop("The ", label, " counts must be in memory.")
     }
-    SummarizedExperiment::assay(experiment, "counts")
+    counts
 }
 
 
