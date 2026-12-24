@@ -62,11 +62,15 @@ import_data_from_sce <- function(sce, moi) {
     if ("vector" %in% experiments) {
         stop("Rename the `vector` experiment. This name is reserved for sums.")
     }
+
+    # Check the guide experiment's own cell names before applying the
+    # screen's names. A mismatch can reveal that cells are out of order.
     guides <- SingleCellExperiment::altExp(sce, "grna", withDimnames = FALSE)
     cell_ids <- sce_cell_ids(sce, guides)
     colnames(sce) <- colnames(guides) <- cell_ids
 
-    # For mitochondrial QC, prefer gene symbols to IDs such as Ensembl IDs.
+    # We identify mitochondrial genes by the MT- prefix in their symbols.
+    # Use row names only when the screen has no gene_name column.
     responses <- SummarizedExperiment::rowData(sce)
     gene_names <- sce_annotation(
         responses,
@@ -74,7 +78,7 @@ import_data_from_sce <- function(sce, moi) {
         default = rownames(sce)
     )
 
-    # Formula terms must identify a single column.
+    # With two columns named batch, a formula like ~ batch is ambiguous.
     cell_metadata <- SummarizedExperiment::colData(sce)
     if (anyDuplicated(names(cell_metadata))) {
         stop("Give each column of `colData(sce)` a unique name.")
@@ -90,10 +94,13 @@ import_data_from_sce <- function(sce, moi) {
         response_names = as.character(gene_names)
     )
 
-    # Keep the annotated screen and replace its counts with the row-oriented
-    # matrices from import_data(). Read individual guides from the grna
-    # experiment because get_grna_matrix() can return vector sums.
+    # import_data() builds a new screen from the two count matrices.
+    # Put the processed counts back into the annotated screen so we keep
+    # the user's other assays and annotations.
     processed <- sceptre_object@data
+
+    # Read individual guides from the grna experiment. With vector_id,
+    # get_grna_matrix() would give us the vector sums instead.
     raw_guides <- SingleCellExperiment::altExp(processed, "grna")
     SummarizedExperiment::assay(sce, "counts") <- get_screen_counts(processed)
     SummarizedExperiment::assay(guides, "counts") <- get_screen_counts(
@@ -105,8 +112,9 @@ import_data_from_sce <- function(sce, moi) {
             SingleCellExperiment::altExp(processed, "vector")
     }
 
-    # Add only the QC metrics so the original columns keep their metadata.
-    # Match the column order that import_data() uses for the default formula.
+    # import_data() returns both QC metrics and the user's cell annotations.
+    # Copy just the new metrics to preserve metadata on the original columns.
+    # Keep the same column order because it sets the default formula order.
     covariates <- SummarizedExperiment::colData(processed)
     metric_names <- setdiff(names(covariates), names(cell_metadata))
     cell_metadata[metric_names] <- covariates[metric_names]
@@ -117,9 +125,11 @@ import_data_from_sce <- function(sce, moi) {
 }
 
 
-# Read one value per feature. A name lookup alone would silently use the
-# first of two columns with the same name.
+# Read a named column from rowData() as a vector with one value per
+# response or guide. If the column is absent, return the caller's default
+# (NULL unless supplied). Missing values in an existing column stay missing.
 sce_annotation <- function(annotations, field, default = NULL) {
+    # With duplicate names, [[field]] would silently pick the first column.
     if (sum(names(annotations) %in% field) > 1L) {
         stop("Repeated column in rowData: ", field)
     }
@@ -127,6 +137,10 @@ sce_annotation <- function(annotations, field, default = NULL) {
     if (is.null(values)) {
         return(default)
     }
+
+    # An Rle is a run-length encoded vector. For three consecutive guides
+    # on chr1, it stores "chr1" once with a repeat count of 3. Expand it
+    # to an ordinary R vector before checking for one value per row.
     if (methods::is(values, "Rle")) {
         values <- as.vector(values)
     }
@@ -141,8 +155,7 @@ sce_annotation <- function(annotations, field, default = NULL) {
 }
 
 
-# Check the stored row IDs before the assay accessor replaces them with
-# the experiment's IDs. Otherwise a guide can get another guide's counts.
+# Return the experiment's in-memory count matrix with its feature and cell IDs.
 sce_counts <- function(experiment, label) {
     if (sum(SummarizedExperiment::assayNames(experiment) %in% "counts") != 1L) {
         stop("Supply one `counts` assay in the ", label, " experiment.")
@@ -151,6 +164,10 @@ sce_counts <- function(experiment, label) {
     if (is.null(ids) || anyNA(ids) || any(!nzchar(trimws(ids)))) {
         stop("Supply a nonblank ID for each row of the ", label, " experiment.")
     }
+
+    # Suppose the matrix lists g2 first but the experiment lists g1 first.
+    # By default, assay() would label the first row g1 even though it holds
+    # g2's counts. Use withDimnames = FALSE to check the matrix's own IDs.
     counts <- SummarizedExperiment::assay(
         experiment,
         "counts",
@@ -166,8 +183,8 @@ sce_counts <- function(experiment, label) {
 }
 
 
-# The default assay accessor can hide reversed columns by applying the
-# screen's current cell IDs. Check the stored labels before using those IDs.
+# Return one cell ID per column, in the order shared by both experiments.
+# Prefer the screen's names, then stored barcodes, then cell_1, cell_2, ...
 sce_cell_ids <- function(sce, guides) {
     stored_ids <- function(experiment) {
         assays <- SummarizedExperiment::assays(experiment, withDimnames = FALSE)
@@ -180,9 +197,9 @@ sce_cell_ids <- function(sce, guides) {
         return(resolve_cell_ids(sources, ncol(sce)))
     }
 
-    # After a rename, adding an assay updates the stored barcodes in only
-    # that experiment. Any older labels must agree with each other and
-    # share no IDs with the new labels, or a cell swap could go unnoticed.
+    # After a rename, some assays can still have the original barcodes.
+    # They must agree on the old names and order. Allow A,B to become X,Y,
+    # but reject overlapping names because A,B to B,A could hide a swap.
     previous <- Filter(
         function(ids) !is.null(ids) && !identical(ids, current),
         sources
@@ -199,7 +216,9 @@ sce_cell_ids <- function(sce, guides) {
 }
 
 
-# Build the analysis table without treating guide locations as target locations.
+# Build the guide-to-target table that import_data() expects, one row per
+# guide. Read target coordinates from rowData() because rowRanges() can
+# describe where the guide binds, which may differ from its target's location.
 sce_targets <- function(guides) {
     annotations <- SummarizedExperiment::rowData(guides)
     target <- as.character(sce_annotation(annotations, "grna_target"))
@@ -216,7 +235,8 @@ sce_targets <- function(guides) {
         targets$vector_id <- as.character(vector_id)
     }
 
-    # Translate the Hub's target_* fields to import_data()'s column names.
+    # Accept either target_chr, target_start, target_end or chr, start, end.
+    # Mixing the two would make it unclear which coordinates to use.
     fields <- c("chr", "start", "end")
     prefixed <- paste0("target_", fields)
     if (any(prefixed %in% names(annotations))) {
@@ -249,9 +269,10 @@ sce_targets <- function(guides) {
 }
 
 
-# Text coordinates would sort alphabetically when finding a target's span.
+# Return numeric start or end positions, allowing NA for unlocated targets.
+# Finding the leftmost position as text would put "101" before "90".
 sce_positions <- function(positions) {
-    # R treats a column containing only NA as logical.
+    # A column created with rep(NA, n) has type logical in R.
     if (is.logical(positions) && all(is.na(positions))) {
         return(as.numeric(positions))
     }

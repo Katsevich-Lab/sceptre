@@ -190,7 +190,8 @@ screen_cell_ids <- function(response_matrix, grna_matrix, covariates) {
 }
 
 
-# Check all supplied cell labels before choosing a shared set of IDs.
+# Return the cell IDs if all named inputs agree on their order.
+# If no input has cell names, generate one ID per column.
 resolve_cell_ids <- function(sources, n_cells) {
     supplied <- Filter(function(ids) !is.null(ids), sources)
 

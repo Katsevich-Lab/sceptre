@@ -58,7 +58,7 @@ test_that("import preserves the annotated screen and leaves the input unchanged"
         SummarizedExperiment::assay(sce, "logcounts")
     )
 
-    # The mitochondrial gene is identified by gene_name, not by its ID r1.
+    # Only the gene symbol MT-A tells us that row r1 is mitochondrial.
     covariates <- get_cell_covariates(sceptre_object)
     expect_equal(covariates$response_p_mito, 1:6 / covariates$response_n_umis)
     keep <- c(4L, 1L, 3L)
@@ -84,7 +84,8 @@ test_that("vector import keeps guide annotations and uses target positions for c
     vectors <- get_grna_matrix(sceptre_object)
     expect_equal(as.numeric(vectors["v", ]), c(5, 0, 5, 0, 1, 5))
 
-    # Only the counts' storage format changes in the guide experiment.
+    # Convert the sparse counts back to a matrix so we can compare the
+    # entire guide experiment, including its other assay and annotations.
     original <- SingleCellExperiment::altExp(sce, "grna")
     stored <- SingleCellExperiment::altExp(sceptre_object@data, "grna")
     SummarizedExperiment::assay(stored, "counts") <- as.matrix(
@@ -92,7 +93,8 @@ test_that("vector import keeps guide annotations and uses target positions for c
     )
     expect_identical(stored, original)
 
-    # The midpoint of the two guides' combined span is 30.
+    # The two target intervals span 10 to 50. At distance zero only
+    # the response at their combined midpoint (30) should match.
     positions <- data.frame(
         response_id = c("r1", "r2"),
         chr = "chr1",
@@ -165,7 +167,7 @@ test_that("shared labels cannot hide swapped features or cells", {
     )
     expect_error(import_data_from_sce(sce, "low"), "same order")
 
-    # Even a partial overlap with the stored barcodes can reveal a swap.
+    # Swapping bc1 and bc2 must still fail if another cell was renamed.
     sce <- annotated_screen()
     colnames(sce) <- c("bc2", "bc1", "bc3", "bc4", "bc5", "other")
     expect_error(import_data_from_sce(sce, "low"), "same order")
