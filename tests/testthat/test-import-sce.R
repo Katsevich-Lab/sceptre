@@ -6,7 +6,8 @@ annotated_screen <- function(ids = paste0("bc", 1:6), guide_data = NULL) {
         g2 = c(2, 0, 4, 0, 0, 2),
         nt = c(0, 5, 0, 6, 8, 0)
     )
-    colnames(response) <- colnames(counts) <- ids
+    protein <- rbind(CD4 = c(6, 1, 3, 8, 7, 2))
+    colnames(response) <- colnames(counts) <- colnames(protein) <- ids
     if (is.null(guide_data)) {
         guide_data <- S4Vectors::DataFrame(
             grna_target = c("A", "A", "non-targeting"),
@@ -18,11 +19,16 @@ annotated_screen <- function(ids = paste0("bc", 1:6), guide_data = NULL) {
         rowData = guide_data,
         metadata = list(library = "test")
     )
+    proteins <- SummarizedExperiment::SummarizedExperiment(
+        assays = list(counts = protein)
+    )
+    cells <- S4Vectors::DataFrame(batch = rep(c("x", "y"), 3))
+    S4Vectors::metadata(cells) <- list(source = "sample sheet")
     SingleCellExperiment::SingleCellExperiment(
         assays = list(counts = response, logcounts = log1p(response)),
         rowData = S4Vectors::DataFrame(gene_name = c("MT-A", "B")),
-        colData = S4Vectors::DataFrame(batch = rep(c("x", "y"), 3)),
-        altExps = list(grna = guides, protein = guides),
+        colData = cells,
+        altExps = list(grna = guides, protein = proteins),
         reducedDims = list(PCA = matrix(1:12, ncol = 2)),
         metadata = list(study = "test")
     )
@@ -35,7 +41,7 @@ test_that("import preserves the annotated screen and leaves the input unchanged"
     expect_true(methods::validObject(sceptre_object))
     expect_identical(sce, annotated_screen())
     expect_identical(
-        SummarizedExperiment::colData(screen),
+        SummarizedExperiment::colData(screen)["batch"],
         SummarizedExperiment::colData(sce)
     )
     expect_identical(
@@ -48,10 +54,6 @@ test_that("import preserves the annotated screen and leaves the input unchanged"
         SingleCellExperiment::reducedDims(sce)
     )
     expect_identical(
-        SingleCellExperiment::altExp(screen, "protein"),
-        SingleCellExperiment::altExp(sce, "protein")
-    )
-    expect_identical(
         SummarizedExperiment::assay(screen, "logcounts"),
         SummarizedExperiment::assay(sce, "logcounts")
     )
@@ -62,6 +64,10 @@ test_that("import preserves the annotated screen and leaves the input unchanged"
     keep <- c(4L, 1L, 3L)
     sceptre_object@data <- screen[, keep]
     expect_identical(get_cell_covariates(sceptre_object), covariates[keep, ])
+    expect_identical(
+        SingleCellExperiment::altExp(sceptre_object@data, "protein"),
+        SingleCellExperiment::altExp(sce, "protein")[, keep]
+    )
 })
 
 test_that("vector import keeps guide annotations and uses target positions for cis pairs", {
@@ -261,10 +267,6 @@ test_that("annotated and matrix imports give the same model and assignments", {
     expect_identical(get_response_matrix(actual), get_response_matrix(expected))
     expect_identical(get_grna_matrix(actual), get_grna_matrix(expected))
     expect_identical(get_cell_covariates(actual), get_cell_covariates(expected))
-    expect_identical(
-        names(SummarizedExperiment::colData(expected@data)),
-        c("batch", "donor")
-    )
 
     analyze <- function(sceptre_object) {
         sceptre_object <- set_analysis_parameters(sceptre_object)

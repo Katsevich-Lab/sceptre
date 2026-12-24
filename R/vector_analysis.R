@@ -42,10 +42,7 @@ vector_targets <- function(guides) {
     if ("chr" %in% names(guides)) {
         locations <- dplyr::distinct(guides, vector_id, chr)
         if (anyDuplicated(locations$vector_id)) {
-            stop(
-                "Supply target coordinates for all guides on a vector on the ",
-                "same chromosome, or omit them for the entire vector."
-            )
+            stop("All guides on a vector must have targets on the same chromosome.")
         }
         targets$chr <- locations$chr
     }

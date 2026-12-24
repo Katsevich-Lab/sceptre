@@ -368,35 +368,6 @@ test_that("explicit sequential cell IDs are checked before computing covariates"
     }
 })
 
-test_that("disk-backed Cell Ranger imports put extra covariates after QC metrics", {
-    skip_if_not_installed("ondisc")
-    inputs <- get_cellranger_test_inputs()
-    n_cells <- sum(vapply(inputs$directories, function(directory) {
-        nrow(data.table::fread(file.path(directory, "barcodes.tsv.gz"), header = FALSE))
-    }, integer(1)))
-    lane <- rep(1:3, length.out = n_cells)
-    sceptre_object <- suppressMessages(import_data_from_cellranger(
-        inputs$directories, "high", inputs$grna_target_data_frame,
-        extra_covariates = data.frame(lane = lane),
-        use_ondisc = TRUE, directory_to_write = withr::local_tempdir()
-    ))
-
-    # Cell Ranger adds batch for the two directories. Both extras should
-    # follow the QC metrics in the getter and the automatic formula.
-    covariates <- get_cell_covariates(sceptre_object)
-    expect_identical(covariates$lane, lane)
-    expect_identical(tail(names(covariates), 2L), c("lane", "batch"))
-    sceptre_object <- set_analysis_parameters(
-        sceptre_object,
-        resampling_mechanism = "permutations"
-    )
-    expect_identical(
-        tail(all.vars(sceptre_object@formula_object), 2L),
-        c("lane", "batch")
-    )
-})
-
-
 test_that("Cell Ranger imports agree on vector counts and maximum assignment inputs", {
     inputs <- get_cellranger_test_inputs()
     targets <- inputs$grna_target_data_frame

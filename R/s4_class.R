@@ -140,44 +140,26 @@ setValidity("sceptre_object", function(object) {
 })
 
 
-# Build a screen from matrices or keep the annotations of a supplied screen.
+# Assemble the response and gRNA count matrices and cell covariates
+# into a SingleCellExperiment with shared cell IDs.
 new_screen <- function(
-    response_matrix, grna_matrix, covariates, vector_data = NULL, screen = NULL
+    response_matrix, grna_matrix, covariates, vector_data = NULL
 ) {
     if (nrow(covariates) != ncol(response_matrix)) {
         stop("Supply one covariate row per cell.", call. = FALSE)
     }
     cell_ids <- screen_cell_ids(response_matrix, grna_matrix, covariates)
-    columns <- S4Vectors::DataFrame(covariates, check.names = FALSE)
-    rownames(columns) <- cell_ids
-
-    # The importers pass one table containing both QC metrics and extra
-    # covariates. Only the QC metrics can have reserved names.
-    computed <- names(columns) %in% reserved_covariate_names
-    metrics <- columns[, computed, drop = FALSE]
-
-    if (is.null(screen)) {
-        screen <- SingleCellExperiment::SingleCellExperiment(
-            assays = list(counts = response_matrix),
-            colData = columns[, !computed, drop = FALSE]
-        )
-        guides <- SummarizedExperiment::SummarizedExperiment(
-            assays = list(counts = grna_matrix),
-            rowData = vector_data$annotations
-        )
-        colnames(guides) <- cell_ids
-    } else {
-        # The screen already has the original colData and guide annotations.
-        # Replace only the counts so sceptre can read them by row.
-        guides <- SingleCellExperiment::altExp(screen, "grna")
-        SummarizedExperiment::assay(screen, "counts") <- response_matrix
-        SummarizedExperiment::assay(guides, "counts") <- grna_matrix
-    }
+    screen <- SingleCellExperiment::SingleCellExperiment(
+        assays = list(counts = response_matrix),
+        colData = S4Vectors::DataFrame(covariates, check.names = FALSE)
+    )
+    colnames(screen) <- cell_ids
+    guides <- SummarizedExperiment::SummarizedExperiment(
+        assays = list(counts = grna_matrix),
+        rowData = vector_data$annotations
+    )
+    colnames(guides) <- cell_ids
     SingleCellExperiment::altExp(screen, "grna", withDimnames = FALSE) <- guides
-
-    # Keep computed metrics separate from the original cell annotations.
-    # Both tables follow the cells when the screen is subset.
-    SingleCellExperiment::int_colData(screen)$sceptre <- metrics
 
     # Storing both matrices in the screen keeps their columns aligned
     # when users select or reorder cells.

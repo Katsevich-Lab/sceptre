@@ -13,9 +13,8 @@
 #' `get_grna_matrix()` returns the gRNA matrix contained within a
 #' `sceptre_object`.
 #'
-#' `get_cell_covariates()` returns a data frame with computed QC metrics
-#' followed by the extra covariates. For [import_data_from_sce()], the
-#' extra covariates are all columns of `colData(sce)`.
+#' `get_cell_covariates()` returns the cell covariate data frame contained
+#' within a `sceptre_object`.
 #'
 #' If you supplied `vector_id` at import, `get_grna_matrix()` returns one row
 #' per vector, summed over its guides. In `get_cell_covariates()`, `grna_n_umis`
@@ -61,13 +60,8 @@ get_grna_matrix <- function(sceptre_object) {
 #' @rdname get_response_matrix
 #' @export
 get_cell_covariates <- function(sceptre_object) {
-    screen <- get_screen(sceptre_object)
-    metrics <- SingleCellExperiment::int_colData(screen)$sceptre
-
-    # The automatic formula uses this column order for every importer.
-    covariates <- cbind(metrics, SummarizedExperiment::colData(screen))
-    rownames(covariates) <- colnames(screen)
-    as.data.frame(covariates, optional = TRUE)
+    SummarizedExperiment::colData(get_screen(sceptre_object)) |>
+        as.data.frame(optional = TRUE)
 }
 
 

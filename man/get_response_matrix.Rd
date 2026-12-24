@@ -22,9 +22,8 @@ get_cell_covariates(sceptre_object)
 \code{get_grna_matrix()} returns the gRNA matrix contained within a
 \code{sceptre_object}.
 
-\code{get_cell_covariates()} returns a data frame with computed QC metrics
-followed by the extra covariates. For \code{\link[=import_data_from_sce]{import_data_from_sce()}}, the
-extra covariates are all columns of \code{colData(sce)}.
+\code{get_cell_covariates()} returns the cell covariate data frame contained
+within a \code{sceptre_object}.
 
 If you supplied \code{vector_id} at import, \code{get_grna_matrix()} returns one row
 per vector, summed over its guides. In \code{get_cell_covariates()}, \code{grna_n_umis}

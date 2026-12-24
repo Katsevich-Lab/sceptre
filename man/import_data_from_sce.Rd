@@ -13,8 +13,11 @@ import_data_from_sce(sce, moi)
 "high".}
 }
 \value{
-A \linkS4class{sceptre_object} preserving the screen's annotations. Import
-leaves \code{sce} unchanged.
+A \linkS4class{sceptre_object} containing a copy of the screen with
+its other assays, alternative experiments, annotations and reduced
+dimensions intact. \code{\link[=get_cell_covariates]{get_cell_covariates()}} returns the computed QC
+metrics followed by the original columns of \code{colData(sce)}.
+Import leaves \code{sce} unchanged.
 }
 \description{
 Supply in-memory \code{counts} assays for the responses and the \code{grna}

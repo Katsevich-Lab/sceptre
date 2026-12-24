@@ -33,8 +33,11 @@
 #'
 #' @param sce A [SingleCellExperiment::SingleCellExperiment] with cells in columns.
 #' @inheritParams import_data
-#' @return A [sceptre_object-class] preserving the screen's annotations. Import
-#'   leaves `sce` unchanged.
+#' @return A [sceptre_object-class] containing a copy of the screen with
+#'   its other assays, alternative experiments, annotations and reduced
+#'   dimensions intact. [get_cell_covariates()] returns the computed QC
+#'   metrics followed by the original columns of `colData(sce)`.
+#'   Import leaves `sce` unchanged.
 #' @export
 #' @examples
 #' guides <- SummarizedExperiment::SummarizedExperiment(
@@ -78,15 +81,39 @@ import_data_from_sce <- function(sce, moi) {
     }
 
     # Use the same covariate checks, vector sums and QC as matrix import.
-    import_data_memory(
+    sceptre_object <- import_data(
         response_matrix = sce_counts(sce, "response"),
         grna_matrix = sce_counts(guides, "grna"),
         grna_target_data_frame = sce_targets(guides),
         moi = moi,
         extra_covariates = as.data.frame(cell_metadata, optional = TRUE),
-        response_names = as.character(gene_names),
-        screen = sce
+        response_names = as.character(gene_names)
     )
+
+    # Keep the annotated screen and replace its counts with the row-oriented
+    # matrices from import_data(). Read individual guides from the grna
+    # experiment because get_grna_matrix() can return vector sums.
+    processed <- sceptre_object@data
+    raw_guides <- SingleCellExperiment::altExp(processed, "grna")
+    SummarizedExperiment::assay(sce, "counts") <- get_screen_counts(processed)
+    SummarizedExperiment::assay(guides, "counts") <- get_screen_counts(
+        raw_guides
+    )
+    SingleCellExperiment::altExp(sce, "grna") <- guides
+    if (has_vector_counts(processed)) {
+        SingleCellExperiment::altExp(sce, "vector") <-
+            SingleCellExperiment::altExp(processed, "vector")
+    }
+
+    # Add only the QC metrics so the original columns keep their metadata.
+    # Match the column order that import_data() uses for the default formula.
+    covariates <- SummarizedExperiment::colData(processed)
+    metric_names <- setdiff(names(covariates), names(cell_metadata))
+    cell_metadata[metric_names] <- covariates[metric_names]
+    SummarizedExperiment::colData(sce) <- cell_metadata[names(covariates)]
+
+    sceptre_object@data <- sce
+    sceptre_object
 }
 
 
