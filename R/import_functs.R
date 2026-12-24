@@ -121,7 +121,8 @@ import_data_memory <- function(
     grna_target_data_frame,
     moi,
     extra_covariates,
-    response_names
+    response_names,
+    screen = NULL
 ) {
     #  perform initial check
     check_import_data_inputs(
@@ -149,7 +150,8 @@ import_data_memory <- function(
         covariate_data_frame = processed_inputs$covariate_data_frame,
         moi = moi,
         grna_target_data_frame = processed_inputs$targets,
-        vector_data = processed_inputs$vector_data
+        vector_data = processed_inputs$vector_data,
+        screen = screen
     )
 }
 
@@ -803,7 +805,8 @@ init_sceptre_object <- function(
     covariate_data_frame,
     moi,
     grna_target_data_frame,
-    vector_data
+    vector_data,
+    screen = NULL
 ) {
     # create sceptre_object
     sceptre_object <- methods::new("sceptre_object")
@@ -820,7 +823,7 @@ init_sceptre_object <- function(
     #   $annotations - original guide annotations in grna_matrix row order
     #   $counts - summed UMIs for each vector (rows) and cell (columns)
     sceptre_object@data <- new_screen(
-        response_matrix, grna_matrix, covariate_data_frame, vector_data
+        response_matrix, grna_matrix, covariate_data_frame, vector_data, screen
     )
     sceptre_object@low_moi <- (moi == "low")
     sceptre_object@covariate_names <- sort(colnames(covariate_data_frame))

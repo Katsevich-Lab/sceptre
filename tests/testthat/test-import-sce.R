@@ -168,7 +168,7 @@ test_that("cell IDs come from the screen, stored barcodes or column order", {
     colnames(sce) <- as.character(6:1)
     check_ids(sce, as.character(6:1))
     colnames(sce) <- rev(paste0("bc", 1:6))
-    expect_error(import_data_from_sce(sce, "high"), "different orders")
+    expect_error(import_data_from_sce(sce, "high"), "same order")
     colnames(sce) <- NULL
     check_ids(sce, paste0("bc", 1:6))
     sce <- annotated_screen(NULL)
@@ -183,6 +183,43 @@ test_that("cell IDs come from the screen, stored barcodes or column order", {
     ) <- counts
     SingleCellExperiment::altExp(sce, "grna") <- guides
     check_ids(sce, letters[1:6])
+})
+
+test_that("adding an assay after renaming cells preserves the original alignment", {
+    sce <- annotated_screen()
+    colnames(sce) <- letters[1:6]
+    SummarizedExperiment::assay(sce, "normalized") <-
+        log1p(SummarizedExperiment::assay(sce, "counts"))
+    guides <- SingleCellExperiment::altExp(sce, "grna")
+    expected <- SummarizedExperiment::assay(guides, "counts")
+    check_counts <- function(screen) {
+        sceptre_object <- import_data_from_sce(screen, "low")
+        expect_equal(as.matrix(get_grna_matrix(sceptre_object)), expected)
+    }
+    check_counts(sce)
+
+    # Editing guide annotations updates the experiment's cell names but
+    # can leave the original barcodes on its stored counts.
+    SummarizedExperiment::rowData(guides)$score <- 1:3
+    SingleCellExperiment::altExp(sce, "grna") <- guides
+    check_counts(sce)
+})
+
+test_that("stored feature IDs cannot silently swap guides or responses", {
+    sce <- annotated_screen()
+    reverse_rows <- function(experiment) {
+        counts <- SummarizedExperiment::assay(experiment, "counts")
+        SummarizedExperiment::assay(
+            experiment,
+            "counts",
+            withDimnames = FALSE
+        ) <- counts[rev(seq_len(nrow(counts))), ]
+        experiment
+    }
+    expect_error(import_data_from_sce(reverse_rows(sce), "low"), "row IDs")
+    guides <- SingleCellExperiment::altExp(sce, "grna")
+    SingleCellExperiment::altExp(sce, "grna") <- reverse_rows(guides)
+    expect_error(import_data_from_sce(sce, "low"), "row IDs")
 })
 
 test_that("shared screen labels cannot hide mismatched assays", {
@@ -205,6 +242,65 @@ test_that("shared screen labels cannot hide mismatched assays", {
     )
 })
 
+test_that("partial barcode overlap cannot hide a cell swap", {
+    sce <- annotated_screen(NULL)
+    colnames(sce) <- paste0("c", 1:6)
+    guides <- SingleCellExperiment::altExp(sce, "grna")
+    counts <- SummarizedExperiment::assay(guides, "counts")[, c(2, 1, 3:6)]
+    colnames(counts)[6] <- "other"
+    SummarizedExperiment::assay(
+        guides,
+        "counts",
+        withDimnames = FALSE
+    ) <- counts
+    SingleCellExperiment::altExp(sce, "grna") <- guides
+    expect_error(import_data_from_sce(sce, "low"), "same order")
+})
+
+test_that("import rejects conflicting copies of annotations it reads", {
+    for (field in c("grna_target", "vector_id", "target_chr")) {
+        sce <- annotated_screen()
+        guides <- SingleCellExperiment::altExp(sce, "grna")
+        annotations <- SummarizedExperiment::rowData(guides)
+        annotations$target_start <- 1:3
+        annotations$target_end <- 4:6
+        annotations$target_chr <- rep("chr1", 3)
+        annotations[[field]] <- c("A", "A", "control")
+        annotations$other <- c("B", "B", "control")
+        names(annotations)[ncol(annotations)] <- field
+        SummarizedExperiment::rowData(guides) <- annotations
+        SingleCellExperiment::altExp(sce, "grna") <- guides
+        expect_error(import_data_from_sce(sce, "low"), field)
+    }
+    sce <- annotated_screen()
+    SummarizedExperiment::rowData(sce)$other <- c("A", "MT-B")
+    names(SummarizedExperiment::rowData(sce)) <- c("gene_name", "gene_name")
+    expect_error(import_data_from_sce(sce, "low"), "gene_name")
+})
+
+test_that("import checks target positions before constructing cis pairs", {
+    sce <- annotated_screen()
+    guides <- SingleCellExperiment::altExp(sce, "grna")
+    data <- SummarizedExperiment::rowData(guides)
+    data$target_chr <- c("chr1", "chr1", NA)
+    data$target_end <- c(99, 150, NA)
+    import <- function(start) {
+        data$target_start <- start
+        SummarizedExperiment::rowData(guides) <- data
+        SingleCellExperiment::altExp(sce, "grna") <- guides
+        import_data_from_sce(sce, "low")
+    }
+    # Text would put "101" before "90" when finding the leftmost position.
+    expect_error(import(c("90", "101", NA)), "numeric")
+    expect_error(import(c(100, 101, NA)), "end")
+    expect_error(import(c(0, 101, NA)), "positive")
+    expect_error(import(c(90.5, 101, NA)), "whole numbers")
+    expect_equal(
+        import(S4Vectors::Rle(c(90, 101, NA)))@grna_target_data_frame$start,
+        c(90, 101, NA)
+    )
+})
+
 test_that("guide targets are required and coordinates must be complete when supplied", {
     sce <- annotated_screen()
     guides <- SingleCellExperiment::altExp(sce, "grna")
@@ -219,12 +315,19 @@ test_that("guide targets are required and coordinates must be complete when supp
         invalid$grna_target <- missing
         expect_error(import(invalid), "grna_target")
     }
+    invalid <- data
+    invalid$grna_target <- list("A", c("A", "B"), "non-targeting")
+    expect_error(import(invalid), "one `grna_target`")
     data$chr <- "chr1"
     expect_error(import(data), "together")
     data$start <- c(1, 3, NA)
     data$end <- c(2, 4, 6)
     expect_error(import(data), "all three")
     data$start <- c(1, 3, 5)
+    incomplete <- data
+    incomplete$vector_id <- c("v", "v", "nt")
+    incomplete[1L, c("chr", "start", "end")] <- NA
+    expect_error(import(incomplete), "all guides on a vector")
     expect_equal(import(data)@grna_target_data_frame$start, data$start)
     data$target_chr <- "chr1"
     expect_error(import(data), "one set")
@@ -255,7 +358,9 @@ test_that("annotated and matrix imports give the same model and assignments", {
     )
     # The default formula includes batch but omits a donor with 20 levels.
     # Both columns must still be available from get_cell_covariates().
-    input$extra_covariates$donor <- factor(seq_len(ncol(input$response_matrix)) %% 20L)
+    input$extra_covariates$donor <- factor(
+        seq_len(ncol(input$response_matrix)) %% 20L
+    )
     sce <- SingleCellExperiment::SingleCellExperiment(
         assays = list(counts = input$response_matrix),
         colData = input$extra_covariates,

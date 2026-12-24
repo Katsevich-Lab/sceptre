@@ -127,8 +127,12 @@ We describe each step of the pipeline in greater detail below.
 ## 1. Import data
 
 The first step is to import the data. **Data can be imported into `sceptre` from
-10x Cell Ranger or Parse outputs, as well as from R matrices.** The simplest way
-to import the data is to read the output of one or more calls to
+10x Cell Ranger or Parse outputs, R matrices, or an annotated
+`SingleCellExperiment`.** If your screen already has a response counts assay
+and a `grna` alternative experiment, see `?import_data_from_sce` for the
+required annotations.
+
+For this example, we read the output of one or more calls to
 `cellranger_count` into `sceptre` via the function
 `import_data_from_cellranger()`. `import_data_from_cellranger()` requires three
 arguments: `directories`, `grna_target_data_frame`, and `moi`.
