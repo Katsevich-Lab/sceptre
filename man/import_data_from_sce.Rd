@@ -29,6 +29,9 @@ feature IDs in order. Give each annotation used by sceptre a unique name.
 In guide \code{rowData}, supply a \code{grna_target} for every guide. Use
 \code{"non-targeting"} for controls. With \code{vector_id}, sceptre keeps the guide
 counts and stores their sums in a reserved \code{vector} alternative experiment.
+For a factor \code{vector_id}, the levels determine vector order. Otherwise
+vectors appear in order of first occurrence. Maximum assignment breaks
+ties in favor of the first vector.
 
 For \code{\link[=construct_cis_pairs]{construct_cis_pairs()}}, supply \code{target_chr}, \code{target_start} and
 \code{target_end} in guide \code{rowData}, or use \code{chr}, \code{start} and \code{end}.

@@ -46,12 +46,12 @@ read_screen <- function(file, main_modality = NULL) {
     }
     screen_guide_table(data[["grna"]], metadata)
 
-    # Prefix measurements from the main experiment because they share
-    # colData with batch, donor, etc. Import recomputes the summaries.
-    # Keeping rna_p_mito here would also add it to the model as a user
-    # covariate, duplicating response_p_mito.
+    # Import treats every column of colData as a user covariate.
+    # Leave out the summaries it recomputes and prefix the remaining
+    # measurements so we can return them to the right modality on write.
     main <- data[[main_modality]]
     measurements <- SummarizedExperiment::colData(main)
+    mito <- measurements[["p_mito"]]
     summaries <- c("n_umis", "n_nonzero", "p_mito")
     measurements <- measurements[setdiff(names(measurements), summaries)]
     if (ncol(measurements)) {
@@ -64,6 +64,13 @@ read_screen <- function(file, main_modality = NULL) {
         colData = shared,
         metadata = metadata
     )
+    # A file can report mitochondrial fractions without identifying the
+    # genes used to compute them. Keep them for copies in int_colData,
+    # which follows cell subsets but stays out of the model.
+    if (!is.null(mito)) {
+        SingleCellExperiment::int_colData(sce)$sceptre <-
+            S4Vectors::DataFrame(p_mito = mito)
+    }
     SingleCellExperiment::mainExpName(sce) <- main_modality
     for (name in setdiff(names(data), main_modality)) {
         experiment <- data[[name]]
@@ -84,6 +91,9 @@ write_screen <- function(sce, file) {
     if (is.null(main)) {
         main <- "rna"
     }
+    # Check each assay's cell order before altExps() gives every
+    # experiment the screen's cell names.
+    sce_cell_ids(sce, SingleCellExperiment::altExps(sce, withDimnames = FALSE))
     experiments <- as.list(SingleCellExperiment::altExps(sce))
     if (!"grna" %in% names(experiments)) {
         stop("Supply the grna experiment.")
@@ -92,11 +102,14 @@ write_screen <- function(sce, file) {
     # sums. A screen read directly from a file has no such column and
     # may have a measured modality named vector. Keep it when copying.
     shared <- SummarizedExperiment::colData(sce)
-    mito <- NULL
+    vector_ids <- NULL
     if ("grna_n_umis" %in% names(shared)) {
+        vector_ids <- rownames(experiments[["vector"]])
         experiments$vector <- NULL
         mito <- shared[["response_p_mito"]]
         shared <- shared[setdiff(names(shared), reserved_covariate_names)]
+    } else {
+        mito <- SingleCellExperiment::int_colData(sce)$sceptre$p_mito
     }
     experiments <- c(stats::setNames(list(sce), main), experiments)
     modalities <- names(experiments)
@@ -110,6 +123,14 @@ write_screen <- function(sce, file) {
     }
     metadata <- screen_file_metadata(S4Vectors::metadata(sce), writing = TRUE)
     guides <- screen_guide_table(experiments[["grna"]], metadata)
+    # Maximum assignment breaks ties in vector order. Store that order
+    # as category levels so the file can keep the original guide rows.
+    if (!is.null(vector_ids)) {
+        if (!setequal(guides$vector_id, vector_ids)) {
+            stop("The guide annotations and vector counts list different vectors.")
+        }
+        guides$vector_id <- factor(guides$vector_id, levels = vector_ids)
+    }
     cells <- colnames(sce)
     check_file_ids(cells, "cell")
 

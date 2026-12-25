@@ -63,6 +63,15 @@ test_that("the file counts guides while the analysis counts vectors", {
     expect_equal(SummarizedExperiment::colData(raw)$n_nonzero[1], 2)
     expect_equal(SummarizedExperiment::colData(raw)$n_umis[1], 5)
 
+    # Copying a screen should keep the original mitochondrial fractions,
+    # even when the caller never imports it for analysis.
+    copy <- tempfile(fileext = ".h5mu")
+    write_screen(sce, copy)
+    expect_equal(
+        as.vector(rhdf5::h5read(copy, "mod/rna/obs/p_mito")),
+        (1:4) / 5
+    )
+
     reopened <- import_data_from_sce(sce, "low")
     expect_equal(
         get_cell_covariates(reopened),
@@ -70,7 +79,35 @@ test_that("the file counts guides while the analysis counts vectors", {
     )
     expect_equal(get_cell_covariates(reopened)$grna_n_nonzero[1], 1)
     expect_equal(as.matrix(get_response_matrix(reopened)), response)
-    expect_equal(as.numeric(get_grna_matrix(reopened)["v", ]), c(5, 0, 0, 2))
+    expect_equal(
+        as.matrix(get_grna_matrix(reopened)),
+        as.matrix(get_grna_matrix(sceptre_object))
+    )
+})
+
+test_that("maximum assignment breaks ties the same way after reimport", {
+    # The guide matrix lists v1 first, but the target table lists v2 first.
+    # Each vector has three UMIs in the first cell, so v2 wins the tie.
+    counts <- rbind(g1 = c(3, 7, 0), g2 = c(3, 0, 8))
+    targets <- data.frame(
+        grna_id = c("g2", "g1"),
+        grna_target = c("non-targeting", "A"),
+        vector_id = c("v2", "v1")
+    )
+    sceptre_object <- import_data(counts, counts, targets, "low")
+    file <- tempfile(fileext = ".h5mu")
+    write_screen(sceptre_object@data, file)
+    reopened <- import_data_from_sce(read_screen(file), "low")
+
+    assignments <- function(sceptre_object) {
+        sceptre_object |>
+            set_analysis_parameters(formula_object = ~1) |>
+            assign_grnas(method = "maximum", umi_fraction_threshold = 0.4) |>
+            get_grna_assignments()
+    }
+    original <- assignments(sceptre_object)
+    expect_true(original["v2", 1])
+    expect_equal(assignments(reopened), original)
 })
 
 test_that("export rejects missing targets and coordinates without a genome build before writing", {

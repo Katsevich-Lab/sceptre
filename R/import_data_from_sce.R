@@ -8,6 +8,9 @@
 #' In guide `rowData`, supply a `grna_target` for every guide. Use
 #' `"non-targeting"` for controls. With `vector_id`, sceptre keeps the guide
 #' counts and stores their sums in a reserved `vector` alternative experiment.
+#' For a factor `vector_id`, the levels determine vector order. Otherwise
+#' vectors appear in order of first occurrence. Maximum assignment breaks
+#' ties in favor of the first vector.
 #'
 #' For [construct_cis_pairs()], supply `target_chr`, `target_start` and
 #' `target_end` in guide `rowData`, or use `chr`, `start` and `end`.
@@ -99,11 +102,18 @@ import_data_from_sce <- function(sce, moi) {
         }
     }
 
+    # Matrix import takes vector order from the target table. Put that
+    # table in factor level order without moving the guide counts.
+    targets <- sce_targets(guides)
+    if (is.factor(targets$vector_id)) {
+        targets <- targets[order(targets$vector_id), , drop = FALSE]
+    }
+
     # Use the same covariate checks, vector sums and QC as matrix import.
     sceptre_object <- import_data(
         response_matrix = sce_counts(sce, "response"),
         grna_matrix = sce_counts(guides, "grna"),
-        grna_target_data_frame = sce_targets(guides),
+        grna_target_data_frame = targets,
         moi = moi,
         extra_covariates = as.data.frame(cell_metadata, optional = TRUE),
         response_names = as.character(gene_names)
@@ -259,7 +269,10 @@ sce_targets <- function(guides) {
     targets <- data.frame(grna_id = rownames(guides), grna_target = target)
     vector_id <- sce_annotation(annotations, "vector_id")
     if (!is.null(vector_id)) {
-        targets$vector_id <- as.character(vector_id)
+        if (!is.factor(vector_id)) {
+            vector_id <- as.character(vector_id)
+        }
+        targets$vector_id <- vector_id
     }
 
     # Accept either target_chr, target_start, target_end or chr, start, end.
