@@ -79,6 +79,14 @@ The test checks that import rejects this mapping and identifies `g1`.
 The package tests use a valid mapping to check vector counts, including
 repeated entries at the same matrix coordinate.
 
+## H5MU fixtures
+
+The same Hub checkout supplies the Perturb-seq format fixtures under
+`perturb-seq-data-format/conformance`. The H5MU tests read a Python screen
+with three modalities, copy it and reopen it with a different main
+experiment. They also check that the reader rejects incompatible files.
+These tests are separate from the 0.99.1 comparisons.
+
 ## Platforms
 
 The tolerance is `SCEPTRE_FROZEN_TOLERANCE`, 1e-8 by default. CI runs macOS

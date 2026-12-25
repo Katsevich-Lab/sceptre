@@ -13,28 +13,37 @@ analysis_targets <- function(grna_target_data_frame) {
         return(grna_target_data_frame)
     }
 
-    vector_ids <- as.character(grna_target_data_frame$vector_id)
+    check_assignment_ids(as.character(grna_target_data_frame$vector_id), "vector")
+    vector_targets(as.data.frame(grna_target_data_frame))
+}
+
+
+# A screen and an analysis share the same guide-to-vector mapping.
+# Check it without applying the analysis rules for genomic intervals.
+vector_target_map <- function(guides) {
+    guide_ids <- guides$grna_id
+    vector_ids <- as.character(guides$vector_id)
     if (anyNA(vector_ids) || any(!nzchar(vector_ids))) {
         stop("Each mapped guide must have a nonempty `vector_id`.")
     }
-    check_assignment_ids(vector_ids, "vector")
 
     # If a guide ID also names a vector, the guide must belong to it.
     shared <- guide_ids %in% vector_ids
     if (any(guide_ids[shared] != vector_ids[shared])) {
         stop("A `vector_id` cannot name a guide on another vector.")
     }
-    vector_targets(as.data.frame(grna_target_data_frame))
+    targets <- dplyr::distinct(guides, vector_id, grna_target)
+    if (anyDuplicated(targets$vector_id)) {
+        stop("All guides on a vector must share the same target.")
+    }
+    targets
 }
 
 
 # Build one target row per vector. Ignore guide-specific fields such as
 # spacer sequence so two different spacers cannot create duplicate tests.
 vector_targets <- function(guides) {
-    targets <- dplyr::distinct(guides, vector_id, grna_target)
-    if (anyDuplicated(targets$vector_id)) {
-        stop("All guides on a vector must share the same target.")
-    }
+    targets <- vector_target_map(guides)
 
     # Keep each vector's smallest start and largest end. This lets
     # construct_cis_pairs() find the full span of a target even when

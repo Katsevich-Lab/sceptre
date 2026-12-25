@@ -38,7 +38,10 @@ Imports:
     ggplot2,
     Matrix (>= 1.6-2),
     methods,
+    MultiAssayExperiment,
+    MuData,
     Rcpp (>= 1.0.9),
+    rhdf5,
     S4Vectors,
     scales,
     SingleCellExperiment,
@@ -49,6 +52,7 @@ Imports:
     parallel,
     parallelly (>= 1.23.0),
     utils,
+    uuid,
     withr
 Depends: 
     R (>= 4.1)

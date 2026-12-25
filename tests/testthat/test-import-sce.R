@@ -201,6 +201,7 @@ test_that("shared labels cannot hide swapped features or cells", {
             counts[, 6:1, drop = FALSE]
         )
         expect_error(import_data_from_sce(sce, "low"), "same order")
+        expect_error(write_screen(sce, tempfile()), "same order")
     }
 
     sce <- annotated_screen()

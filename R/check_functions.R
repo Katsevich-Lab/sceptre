@@ -1,3 +1,13 @@
+# These columns are computed during import. H5MU stores each modality's
+# count summaries separately from the shared cell annotations.
+reserved_covariate_names <- c(
+    "response_n_nonzero",
+    "response_n_umis",
+    "response_p_mito",
+    "grna_n_nonzero",
+    "grna_n_umis"
+)
+
 check_import_data_inputs <- function(
     response_matrix,
     grna_matrix,
@@ -131,13 +141,6 @@ check_import_data_inputs <- function(
     }
 
     # 10. check that column names of extra_covariates are not already taken
-    reserved_covariate_names <- c(
-        "response_n_nonzero",
-        "response_n_umis",
-        "response_p_mito",
-        "grna_n_nonzero",
-        "grna_n_umis"
-    )
     extra_covariate_names <- colnames(extra_covariates)
     if (any(extra_covariate_names %in% reserved_covariate_names)) {
         stop(
